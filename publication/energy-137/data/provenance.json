@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "decision_date": "2026-11-23",
+  "N": "own fixtures observed",
+  "U": "own fixtures usable",
+  "K": 3,
+  "p": 0.9,
+  "audited": 417,
+  "eligible": 137,
+  "sha256": {
+    "workspace/research/phase1/archive-20261121/archive_manifest.json": "a102360bc2aa3db1adfed14593853711e246e7eada3e0a38c7cc8fa104b419ed",
+    "workspace/research/phase1/archive-20261121/eligibility/mined_projects.csv": "a81420577b335da08d65e1d46a2212f78af1f32f81a864b0e51198a908adf883",
+    "workspace/research/phase1/archive-20261121/full_417/pilot_report.json": "7f3346460edf8c0b4a409c619db727d91ceeddb9fd50f0196607ea37e45b3f48",
+    "workspace/research/phase1/archive-20261121/isolation_retry/pilot_report.json": "c88daca79f1b85818275fca500c508fa825fb118d28f7c5e940ce1e76827c8f3",
+    "workspace/research/phase1/archive-20261121/recovery_24/pilot_report.json": "78883b3fbf0437fb40a0f80028f11fe62d22daab9cbe39d741bfec99a2f8f16f",
+    "scripts/phase1_energy_manifest.py": "8b0dd8fd618aaf61af8bce18c097c4ee66a2fed01bc1e87e1c877c6cd5544f7b",
+    "scripts/phase1_measurement_audit.py": "e205fc8914026cc85055df2fae9a28495fd97330b549ebb067b6745b80a30475",
+    "scripts/phase1_pilot_eligibility_analysis.py": "4a6393a3bea19766b7355a664f7f2e2bc4f10359cc5998de84e36eef4683a179",
+    "results/phase1-eligibility-own-fixtures-20261123/energy_candidates.csv": "b7c2e40f866d550f7e4f47b59056c7688e53c0f9f420001d975c9deecb19f815",
+    "results/phase1-eligibility-own-fixtures-20261123/eligibility_audit_portable.csv": "175eaded9b97089bd4a682e15ec38e142a39b04683ecb8071da227273050c315",
+    "results/phase1-eligibility-own-fixtures-20261123/energy_input_validation.json": "12a83f4a4e288b1983f51da5f1b2a96914a5136cfd62150d22c74baa8ca71300"
+  }
+}

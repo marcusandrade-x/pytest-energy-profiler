@@ -48,7 +48,9 @@ def ms(row: dict) -> float:
 
 
 # --- resultados dos testes -------------------------------------------------
-check(outcomes.get("test_a1") == "passed" and outcomes.get("test_b2") == "passed", "testes normais: passed")
+parametrized_a1 = [value for key, value in outcomes.items() if key.startswith("test_a1[")]
+check(len(parametrized_a1) == 3 and all(value == "passed" for value in parametrized_a1)
+      and outcomes.get("test_b2") == "passed", "testes normais: passed")
 check(outcomes.get("test_b_skip") == "skipped", "test_b_skip: skipped")
 check(outcomes.get("test_b_fail") == "failed", "test_b_fail: failed")
 check(outcomes.get("test_g_error") == "error", "test_g_error: error (falha no setup)")
@@ -56,6 +58,8 @@ check(len(outcomes) == 8, f"8 testes registrados (obtido {len(outcomes)})")
 
 # --- degradação declarada --------------------------------------------------
 check(not meta.get("degraded_features"), f"sem funcionalidades degradadas: {meta.get('degraded_features')}")
+check(meta.get("fixture_inventory", {}).get("registry_status") == "available",
+      "registro de definições de fixtures disponível")
 
 # --- instâncias e usos (RQ2) -----------------------------------------------
 check(int(fixtures["session_res"]["fixture_instance_count"]) == 1, "session_res: 1 instância")
@@ -83,12 +87,13 @@ check(len(rows("addfin", "teardown")) == 1 and near(ms(rows("addfin", "teardown"
 
 # --- sem dupla contagem: o resíduo da fase de setup do teste é pequeno -----
 a1_setup = [r for r in raw if r["record_type"] == "test_phase" and r["phase"] == "setup"
-            and r["test_name"].endswith("test_a1")]
-check(len(a1_setup) == 1 and ms(a1_setup[0]) < 150,
-      f"resíduo do setup de test_a1 < 150 ms (fixtures medidas à parte): {ms(a1_setup[0]):.0f} ms")
+            and r["test_name"].split("[", 1)[0].endswith("test_a1")]
+check(len(a1_setup) == 3 and all(ms(row) < 150 for row in a1_setup),
+      "resíduo do setup dos três test_a1 < 150 ms (fixtures medidas à parte)")
 a1_body = [r for r in raw if r["record_type"] == "test_phase" and r["phase"] == "test_body"
-           and r["test_name"].endswith("test_a1")]
-check(near(ms(a1_body[0]), 300), "corpo de test_a1 ~300 ms")
+           and r["test_name"].split("[", 1)[0].endswith("test_a1")]
+check(len(a1_body) == 3 and all(near(ms(row), 300) for row in a1_body),
+      "corpo dos três test_a1 ~300 ms")
 
 # --- energia: apenas informativa -------------------------------------------
 acc = meta.get("energy_accounting", {})

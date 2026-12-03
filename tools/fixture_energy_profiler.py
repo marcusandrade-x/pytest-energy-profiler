@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Profile pytest execution and fixture energy with CodeCarbon (v1.1).
+"""Profile pytest execution and fixture energy with CodeCarbon (v1.2).
 
 Standalone pytest runner/plugin. Drop this file in the root directory of a
 Python project and run it instead of invoking pytest directly. No changes to
@@ -43,6 +43,8 @@ What changed in v1.1 (relative to v1)
   (fixture instance, test) pairs, not the number of times a fixture was requested.
 * Fixture teardown rows carry the `test_name` of the test that triggered the
   fixture SETUP (a module/session fixture is torn down much later).
+* Run metadata records project fixtures registered at collection, activated at
+  runtime, and represented by at least one CodeCarbon row with status `ok`.
 
 Example:
     python fixture_energy_profiler.py --energy-project-only \
@@ -94,7 +96,7 @@ except ImportError as exc:  # pragma: no cover - startup guard
     ) from exc
 
 
-SCHEMA_VERSION = "v1.1"
+SCHEMA_VERSION = "v1.2"
 
 # Tests with these final outcomes did not really execute the code under test,
 # so their energy is left out of the derived summaries (raw CSV keeps them).
@@ -996,6 +998,10 @@ class FixtureEnergyPlugin(OutcomeTracker):
 
         # Fixture bookkeeping.
         self._static_cache: dict[int, FixtureStaticInfo] = {}
+        self.fixture_registry_status = "not_collected"
+        self.registered_project_fixture_ids: set[str] = set()
+        self.activated_project_fixture_ids: set[str] = set()
+        self.project_fixture_measurement_statuses: dict[str, set[str]] = defaultdict(set)
         self.teardown_states: dict[int, TeardownState] = {}
         self.active_fixture_instances: dict[int, str] = {}
         self.instance_tests: dict[str, set[int]] = {}
@@ -1079,10 +1085,15 @@ class FixtureEnergyPlugin(OutcomeTracker):
         """
 
         try:
-            source_path.relative_to(self.project_root)
+            relative = source_path.relative_to(self.project_root)
         except ValueError:
             return False
         if any(part in ("site-packages", "dist-packages") for part in source_path.parts):
+            return False
+        if any(
+            part in {"venv", ".tox"} or part.startswith(".venv")
+            for part in relative.parts
+        ):
             return False
         if self._venv_prefix is not None:
             try:
@@ -1207,6 +1218,13 @@ class FixtureEnergyPlugin(OutcomeTracker):
             self.rows_excluded += 1
             return
 
+        if row.get("record_type") == "fixture" and row.get("is_project_fixture"):
+            definition_id = str(row.get("fixture_definition_id") or "")
+            if definition_id:
+                self.project_fixture_measurement_statuses[definition_id].add(
+                    str(row.get("measurement_status") or "unknown")
+                )
+
         record_type = row["record_type"]
         duration = _safe_number(row["duration_ms"])
         energy = _safe_number(row["energy_consumed_kwh"])
@@ -1321,10 +1339,27 @@ class FixtureEnergyPlugin(OutcomeTracker):
 
         try:
             fixture_manager = session._fixturemanager
-            for definitions in fixture_manager._arg2fixturedefs.values():
+            registry = getattr(fixture_manager, "_arg2fixturedefs", None)
+            if not isinstance(registry, dict):
+                by_node = getattr(fixture_manager, "_arg2node2fixturedefs", None)
+                if not isinstance(by_node, dict):
+                    raise AttributeError("fixture registry structure is not supported")
+                registry = {}
+                legacy = getattr(fixture_manager, "_arg2nodeid2fixturedefs", {})
+                for mapping in (by_node, legacy if isinstance(legacy, dict) else {}):
+                    for name, nodes in mapping.items():
+                        if isinstance(nodes, dict):
+                            registry.setdefault(name, []).extend(
+                                fixture for definitions in nodes.values() for fixture in definitions
+                            )
+            for definitions in registry.values():
                 for fixturedef in definitions:
-                    self._static_info(fixturedef)
+                    info = self._static_info(fixturedef)
+                    if info.is_project:
+                        self.registered_project_fixture_ids.add(info.definition_id)
+            self.fixture_registry_status = "available"
         except Exception as exc:
+            self.fixture_registry_status = "unavailable"
             self._warn_once(
                 "precompute",
                 f"could not precompute fixture metadata ({exc!r}); falling back "
@@ -1370,6 +1405,9 @@ class FixtureEnergyPlugin(OutcomeTracker):
         if self.project_only and not info.is_project:
             yield
             return
+
+        if info.is_project:
+            self.activated_project_fixture_ids.add(info.definition_id)
 
         # Every actual fixture initialization gets its own instance ID. A
         # session-scoped fixture therefore gets one, a function-scoped fixture
@@ -1700,6 +1738,10 @@ class FixtureEnergyPlugin(OutcomeTracker):
         }
 
     def _write_run_metadata(self, diagnostics: dict[str, Any]) -> None:
+        project_fixture_ok_measurements = sum(
+            "ok" in statuses
+            for statuses in self.project_fixture_measurement_statuses.values()
+        )
         metadata = {
             "schema_version": SCHEMA_VERSION,
             "run_id": self.run_id,
@@ -1724,6 +1766,13 @@ class FixtureEnergyPlugin(OutcomeTracker):
                     else sorted(SUMMARY_EXCLUDED_OUTCOMES)
                 ),
                 "status_counts": dict(self.status_counts),
+            },
+            "fixture_inventory": {
+                "registry_status": self.fixture_registry_status,
+                "registered_project_definition_count": len(self.registered_project_fixture_ids),
+                "activated_project_definition_count": len(self.activated_project_fixture_ids),
+                "project_definitions_with_ok_energy_rows": project_fixture_ok_measurements,
+                "project_definitions_with_rows": len(self.project_fixture_measurement_statuses),
             },
             "energy_accounting": self._energy_accounting(),
             "diagnostics": diagnostics,

@@ -1,0 +1,16 @@
+group,stage,category,hint,count
+excluido:baseline_high_failure_rate,baseline,baseline_high_failure_rate,,8
+excluido:baseline_high_failure_rate,baseline,baseline_high_failure_rate,missing_credentials,2
+excluido:baseline_high_failure_rate,baseline,baseline_high_failure_rate,missing_dependency,9
+excluido:baseline_high_failure_rate,baseline,baseline_high_failure_rate,network_or_service,10
+excluido:baseline_interrupted,baseline,baseline_interrupted,,4
+excluido:baseline_interrupted,baseline,baseline_interrupted,missing_dependency,2
+excluido:baseline_no_report,baseline,baseline_no_report,,3
+excluido:baseline_too_few_tests,baseline,baseline_too_few_tests,,2
+excluido:baseline_too_many_skips,baseline,baseline_too_many_skips,,1
+excluido:degraded,measure,degraded,,2
+excluido:install_failed,install,install_failed,,5
+excluido:manual_skip,clone,manual_skip,,1
+excluido:profiler_error,measure,profiler_error,,16
+excluido:run_timeout,measure,run_timeout,,1
+incluido_complete,,,,71

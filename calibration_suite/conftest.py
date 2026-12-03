@@ -24,9 +24,9 @@ def session_res():
 
 
 @pytest.fixture(scope="module")
-def module_res():
+def module_res(request):
     burn(0.5)          # setup  ~500 ms (uma vez por módulo)
-    yield "module"
+    yield getattr(request, "param", "module")
     burn(0.2)          # teardown ~200 ms
 
 

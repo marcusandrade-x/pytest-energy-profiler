@@ -29,14 +29,17 @@ def run_isolated(
     env: dict[str, str], timeout: float,
 ) -> dict[str, Any]:
     start = time.monotonic()
+    child_env = dict(env)
+    child_env["PHASE1_COMMAND_TIMEOUT_SECONDS"] = str(max(1, int(timeout)))
     try:
         proc = subprocess.run(
-            [*launcher, "--", *command], cwd=cwd, env=env,
+            [*launcher, "--", *command], cwd=cwd, env=child_env,
             capture_output=True, text=True, timeout=timeout, check=False,
         )
+        cgroup_timeout = "PHASE1_CGROUP_TIMEOUT=1" in proc.stderr
         return {
-            "returncode": proc.returncode,
-            "timed_out": False,
+            "returncode": 124 if cgroup_timeout else proc.returncode,
+            "timed_out": cgroup_timeout,
             "seconds": round(time.monotonic() - start, 3),
             "stdout": proc.stdout[-12000:],
             "stderr": proc.stderr[-12000:],

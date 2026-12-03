@@ -7,9 +7,27 @@ como shell. O protocolo do launcher é:
 LAUNCHER -- COMANDO ARGUMENTOS...
 ```
 
-O launcher `sudo_unshare.sh` chama um helper root-owned fixo. O helper cria os
-namespaces de rede/PID, ativa `lo`, limpa grupos suplementares e executa o
-comando como `phase1runner`. O usuário de estudo não recebe permissão geral para
+O launcher `sudo_unshare.sh` chama um helper root-owned fixo. O helper cria uma
+unit transitória do systemd por comando, com `MemoryHigh`, `MemoryMax` e
+`MemorySwapMax`, e nela cria os namespaces de rede/PID, ativa `lo`, limpa grupos
+suplementares e executa o comando como `phase1runner`. O supervisor do piloto
+permanece fora dessa unit. Se o limite causar OOM, o systemd encerra o grupo do
+comando, o helper informa `PHASE1_CGROUP_OOM=1` e o launcher grava um checkpoint
+`project_oom_terminated` antes de avançar. Os padrões são 9 GiB de RAM e 3 GiB
+de swap por comando pytest (`--project-memory-max-gib` aceita 1–9 GiB e
+`--project-swap-max-gib` aceita 0–8 GiB); `MemoryHigh` começa a pressionar em
+8 GiB.
+Isso limita coleta, setup-plan, setup-only e execuções pytest. A instalação de
+dependências usa separadamente `prlimit --as` por processo, sem isolamento de
+rede; não há limite agregado do cgroup para a árvore de instalação. Esse limite
+de memória virtual herdado pelos filhos não é equivalente a RAM ou swap físico.
+O timeout de parede do comando também é propagado à unit via `RuntimeMaxSec`; ao
+atingi-lo, systemd encerra o cgroup completo, o helper informa
+`PHASE1_CGROUP_TIMEOUT=1` e o launcher registra a fase como timeout. Assim,
+encerrar o cliente `systemd-run` não deixa o pytest isolado rodando em segundo
+plano nem bloqueia a drenagem de stdout/stderr.
+
+O usuário de estudo não recebe permissão geral para
 `sudo` ou `unshare`; o sudoers autoriza somente o helper instalado em
 `/usr/local/sbin/phase1-netns-root`.
 
@@ -24,7 +42,12 @@ sudo visudo -cf /etc/sudoers.d/phase1runner-netns
 O helper confirma que os UID/GID solicitados são os de `phase1runner`, valida
 uma lista fixa de variáveis de ambiente, configura `lo` como root e só depois
 faz `setpriv --clear-groups` antes de executar o argv recebido. O arquivo
-instalado precisa permanecer gravável apenas por root.
+instalado precisa permanecer gravável apenas por root. O host precisa usar
+systemd com suporte a `MemoryHigh=`, `MemoryMax=`, `MemorySwapMax=` e
+`OOMPolicy=kill`, além de `systemd-run --expand-environment=no` (systemd 254+);
+essa opção preserva as expansões `${...}` destinadas ao Bash dentro do helper.
+Se a unit limitada não puder ser criada, o helper falha sem executar o comando
+do projeto.
 
 ## Preparação fora do executor
 

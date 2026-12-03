@@ -1,0 +1,138 @@
+project_name,descricao,url,num_tests,num_fixtures,loc_tests,arquivos_tests,loc_producao,arquivos_producao,loc_projeto_total,motivo_exclusao,commit_sha
+gitingest,Replace 'hub' with 'ingest' in any GitHub URL to get a prompt-friendly extract of a codebase ,https://github.com/coderamp-labs/gitingest,60,12,1281,12,2566,45,3847,,4e259a02fe72115bee538271622f1234a81c8e1a
+alphafold,Open source code for AlphaFold 2.,https://github.com/google-deepmind/alphafold,59,1,1919,20,14750,67,16669,,c77e5d2a8961d1a353632c462914ff0a32a950f6
+visdom,Sem descrição,https://github.com/fossasia/visdom,214,31,1992,11,27505,113,29497,,ce93dec1ce9ef816ee8795494ab0cb4b819a06fe
+ai-hedge-fund,An AI Hedge Fund Team,https://github.com/virattt/ai-hedge-fund,286,10,3332,23,5407,60,8739,,5c553b5222044f6a5527bd377b4104c50ee0ad28
+YuE,Sem descrição,https://github.com/multimodal-art-projection/YuE,176,4,2126,16,5088,27,7214,,1116bea76032bee5668e5f097294d082fa0b84f0
+fg-data-profiling,Sem descrição,https://github.com/Data-Centric-AI-Community/fg-data-profiling,201,48,4657,82,11886,199,16543,,7f43aac68b2539bfe8f487f315aeaf44e965d29a
+cookiecutter,Sem descrição,https://github.com/cookiecutter/cookiecutter,275,77,4379,52,1848,36,6227,,c88fbe921c97c58b65f1883ba90a0ab53cc91b34
+chandra,Sem descrição,https://github.com/datalab-to/chandra,1,1,23,2,1462,16,1485,,b20d54d94e53b32211c98408620edef63e99a4ec
+CorridorKey,Perfect Green Screen Keys,https://github.com/nikopueringer/CorridorKey,326,10,3610,22,6917,28,10527,,97e55a453060745bead1befd293f6e523c4b845c
+Osintgram,Osintgram is a OSINT tool on Instagram. It offers an interactive shell to perform analysis on Instagram account of any users by its nickname,https://github.com/Datalux/Osintgram,124,6,1149,10,2457,11,3606,,a560498be79a3bf40d7f3b203ad174661b8e81e7
+silero-vad,Sem descrição,https://github.com/snakers4/silero-vad,14,3,211,5,1975,14,2186,,066409f3d9db45a30d21dfcbf9147826ffdd7052
+SWE-agent,Sem descrição,https://github.com/SWE-agent/SWE-agent,130,27,1692,23,8486,63,10178,,3ea751c087f32b16e039a2233dd6eefecef325d5
+altair,Sem descrição,https://github.com/vega/altair,276,24,6731,33,49261,388,55992,,27f89b8d4f2861d446cde8a13480ca5e366eb318
+sherlock,Hunt down social media accounts by username across social networks,https://github.com/sherlock-project/sherlock,18,3,292,7,1003,10,1295,,c588d7c8b476df9f9c84912a05d1430fb8cdcdae
+PixelRAG,Sem descrição,https://github.com/StarTrail-org/PixelRAG,125,9,2766,23,32114,123,34880,,16f35e58dc7fec80e482638cdf4ab8ec8347912c
+nerfstudio,Sem descrição,https://github.com/nerfstudio-project/nerfstudio,77,2,1955,26,28887,178,30842,,50e0e3c70c775e89333256213363badbf074f29d
+SuperClaude_Framework,Sem descrição,https://github.com/SuperClaude-Org/SuperClaude_Framework,137,14,1251,11,3613,28,4864,,fe68862c8ed9e2afb8120c2d9e27d0c3a7ce73a2
+discord.py,An API wrapper for Discord written in Python.,https://github.com/Rapptz/discord.py,163,9,2172,18,46424,183,48596,,65232c38702be5844cf2ce865a4777eb1928b5d0
+LTX-Video,Official repository for LTX-Video,https://github.com/Lightricks/LTX-Video,11,8,421,5,6797,23,7218,,50f0aef1297574a4b29acbdb874e3a363a6d5f2e
+speechbrain,A PyTorch-based Speech Toolkit,https://github.com/speechbrain/speechbrain,273,6,6519,70,111958,547,118477,,c0241278f93ef02cd5191f03caf4e5f8e1292bf6
+litgpt,Sem descrição,https://github.com/Lightning-AI/litgpt,321,22,9453,52,15718,76,25171,,5341568a65e918a85cb284fac038de2157eebf3f
+word_cloud,A little word cloud generator in Python,https://github.com/amueller/word_cloud,46,1,435,3,1178,19,1613,,93c5e4cd50c5f2c56ec7eb624a620790dab5df6c
+GenericAgent,Sem descrição,https://github.com/lsdefine/GenericAgent,248,2,4177,14,32482,81,36659,,68d996a4588210aacb39cf79a4974d2743316e64
+diagrams,Sem descrição,https://github.com/mingrammer/diagrams,70,1,683,7,7733,264,8416,,5a9e8af2d4e48ae2bbd002a4c0ca714d5b9219e1
+python-prompt-toolkit,Library for building powerful interactive command line applications in Python,https://github.com/prompt-toolkit/python-prompt-toolkit,156,9,2276,21,29663,275,31939,,6c7fbc1080dd331a031a2be1f96d4ebc0421f7ea
+faster-whisper,Sem descrição,https://github.com/SYSTRAN/faster-whisper,19,3,384,4,2659,15,3043,,6cb639e70786aea42b9233006ae60eaf07190bdb
+akshare,Sem descrição,https://github.com/akfamily/akshare,79,3,662,7,74421,399,75083,,1947bcd4aec1c256c70a205b0b32347555226a36
+black,Sem descrição,https://github.com/psf/black,266,1,4472,12,114287,319,118759,,cf3e0938971fc5cd0d71e7b696e86a6fb953332a
+agent-lightning,Sem descrição,https://github.com/microsoft/agent-lightning,91,6,1939,14,10586,78,12525,,2070bad5113e52f1aa2e5bdba822d4b24b197c05
+deepface,Sem descrição,https://github.com/serengil/deepface,126,3,2481,17,12895,92,15376,,ce9ad19055c5671258f20a0abb07bd2ca86f5f42
+ranger,Sem descrição,https://github.com/ranger/ranger,26,1,533,11,15277,103,15810,,46e957af9762dd2fcaabfbef4d3c45c16edd1184
+RD-Agent,"Research and development (R&D) is crucial for the enhancement of industrial productivity, especially in the AI era, where the core aspects of R&D are mainly focused on data and models. We are committed to automating these high-value generic R&D processes through R&D-Agent, which lets AI drive data-driven AI. 🔗https://aka.ms/RD-Agent-Tech-Report",https://github.com/microsoft/RD-Agent,166,4,4056,33,44703,423,48759,,484776c211e4fbbeef03e0ec00d6bbee7362a4f4
+musicbox,Sem descrição,https://github.com/darknessomi/musicbox,104,1,1381,13,6443,20,7824,,6c0debb3b9313e59eacc483fd473456b02535e7d
+BettaFish,Sem descrição,https://github.com/666ghj/BettaFish,124,3,2441,12,30522,151,32963,,b67928ff1ce515dd7672408221fb1e9500d0972d
+swarm,Sem descrição,https://github.com/openai/swarm,6,1,147,2,2355,52,2502,,6af0b4caf37dca4526dfd98e9fbd8ce36e7eeb22
+pandas-ai,Sem descrição,https://github.com/sinaptik-ai/pandas-ai,723,57,8998,81,5727,101,14725,,bbbb771d31062d81f6fa19bafb40620d5cbe48f4
+invisible_playwright_mcp,"Playwright MCP server undetected by anti-bots and captchas: AI agent browses the web on anti-detect stealth Firefox, Python, undetected browser automation, scraping, computer use.",https://github.com/feder-cr/invisible_playwright_mcp,801,22,11434,94,3364,40,14798,,3d96d89cc2c94e1fb66b0074ecc97a640bb9fce7
+watermarks-remover,Sem descrição,https://github.com/guillaumemeyer/watermarks-remover,1065,16,14841,72,19170,40,34011,,5a62be6338d2812372b1da440e55c82922f97d53
+maigret,🕵️‍♂️ Collect a dossier on a person by username from 6K websites,https://github.com/soxoj/maigret,463,16,6841,30,8436,34,15277,,aeab19b45caab04a4cde96a47edbc6ea0ff6eaf8
+loguru,Sem descrição,https://github.com/Delgan/loguru,704,19,8518,51,5007,120,13525,,28349be3cd740867bc947eef741c69370ca45735
+pre-commit,A framework for managing and maintaining multi-language pre-commit hooks.,https://github.com/pre-commit/pre-commit,682,59,7883,55,5690,69,13573,,ba5c4209a6d561b0dff5db24620778d2133d068e
+gpt-researcher,An autonomous agent that conducts deep research on any data using any LLM providers,https://github.com/assafelovic/gpt-researcher,397,6,5959,118,14628,174,20587,,ddd4db36208d9c8e49f3b2436efda97baecb5433
+recommenders,Sem descrição,https://github.com/recommenders-team/recommenders,447,96,9984,67,19915,118,29899,,cc47866b0599721f8544d1cc850a5a1db091acb3
+plotly.py,Sem descrição,https://github.com/plotly/plotly.py,1063,107,18321,114,157552,1241,175873,,3c1aeba0a90ef6f7a32fd35a48338ef7ee349d93
+llm,Sem descrição,https://github.com/simonw/llm,807,36,16479,33,12493,20,28972,,8b475ffdfc2d33aa86c9518baff3ac94bcea409e
+ColossalAI,Sem descrição,https://github.com/hpcaitech/ColossalAI,394,1,29239,323,174731,1286,203970,,297c8cf6d91cb0bff795cba961d3aea1e66fa370
+cleanlab,"Cleanlab's open-source library is the standard data-centric AI package for data quality and machine learning with messy, real-world data and labels.",https://github.com/cleanlab/cleanlab,537,118,13291,54,12470,85,25761,,750625747de1b26d8530954f51f0530bd0b51d3c
+browser-use,Agents that use the browser.,https://github.com/browser-use/browser-use,1186,103,22864,127,48420,272,71284,,dfb6a73d520809341c975c6a01c228327991e88b
+Scrapegraph-ai,Python scraper based on AI,https://github.com/ScrapeGraphAI/Scrapegraph-ai,354,58,5690,49,11431,217,17121,,194055e203afce41ed4e70365dbc416bad756115
+MoneyPrinterTurbo,利用 AI 大模型和自动化工作流，根据主题或关键词一键生成高清短视频。Generate HD short videos from a topic or keyword with an automated AI workflow.,https://github.com/harry0703/MoneyPrinterTurbo,1193,11,26139,69,23967,50,50106,,82216ccbad2ff20d9c51a0cd8472e6ee6cda3f45
+glances,"Glances an Eye on your system. A top/htop alternative for GNU/Linux, BSD, macOS and Windows operating systems.",https://github.com/nicolargo/glances,938,59,8449,64,19705,163,28154,,3ab58a7be5b5f6f7297d4798898c6cd37787218b
+mvt,MVT (Mobile Verification Toolkit) helps with conducting forensics of mobile devices in order to find signs of a potential compromise.,https://github.com/mvt-project/mvt,459,22,7369,82,16844,151,24213,,c9190e05ef4c67df6407bc8b2adbd904954b9388
+OCRmyPDF,"OCRmyPDF adds an OCR text layer to scanned PDF files, allowing them to be searched",https://github.com/ocrmypdf/OCRmyPDF,1012,91,13931,72,15527,109,29458,,3343116ba204c99c9fee762d538dc1b668711bfb
+OpenHarness,"""OpenHarness: Open Agent Harness with a Built-in Personal Agent--Ohmo!""",https://github.com/HKUDS/OpenHarness,1128,12,21979,111,39469,249,61448,,9b2efd795c6aa09f88b0c257d269a9e518da6ae7
+Bindu,Sem descrição,https://github.com/GetBindu/Bindu,1125,36,12731,97,21369,234,34100,,d4efe4816cbe48423e7e7fb707824a71344ca234
+Gymnasium,Sem descrição,https://github.com/Farama-Foundation/Gymnasium,527,10,12489,103,22051,152,34540,,68c3f95def1b9d91922db5363a28dc1d4a83a960
+Agent-Reach,"Give your AI agent eyes to see the entire internet. Read & search Twitter, Reddit, YouTube, GitHub, Bilibili, XiaoHongShu — one CLI, zero API fees.",https://github.com/Panniantong/Agent-Reach,492,9,8237,35,5433,36,13670,,c70ae6da5d39bc90e09ad2ae0575ccc89f31e284
+boto3,Sem descrição,https://github.com/boto/boto3,562,6,9037,52,4930,42,13967,,f87bd415809edb1f1c010241e94a974010dae153
+rich,Rich is a Python library for rich text and beautiful formatting in the terminal.,https://github.com/Textualize/rich,721,5,8390,64,32747,147,41137,,3a109ccdffe5b2d0e30684a304fbd388e99ce57b
+smolagents,🤗 smolagents: a barebones library for agents that think in code.,https://github.com/huggingface/smolagents,532,47,6852,23,11901,47,18753,,96f33faaf028479119ec8d34507b47694cf14e34
+requests,Sem descrição,https://github.com/psf/requests,347,7,3797,10,3932,26,7729,,3c7baaa05ab4aa49cc819ce3a819d260de19c157
+RAG-Anything,Sem descrição,https://github.com/HKUDS/RAG-Anything,351,9,5443,36,15080,43,20523,,eb7a670f724e59056b6a08f7016d753226a865ee
+starlette,Sem descrição,https://github.com/Kludex/starlette,568,21,9993,33,6383,49,16376,,271c277da0ff64e2048a4d46ecc812b9d61db5f6
+explainshell,match command-line arguments to their help text,https://github.com/idank/explainshell,580,5,8521,19,10355,46,18876,,827ebe38da9822a10e89946551e377330a9de35e
+PageIndex,"📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG",https://github.com/VectifyAI/PageIndex,638,15,9197,11,20606,98,29803,,2ac8694bf8fe89a3840dda9bdb88db5119b77fc4
+ktransformers,Sem descrição,https://github.com/kvcache-ai/ktransformers,351,2,19802,103,102553,370,122355,,1833914c91bf318c5fcd302094beb5df707e94fc
+douyin-downloader,Sem descrição,https://github.com/jiji262/douyin-downloader,745,5,14318,69,11802,67,26120,,7c4b8b2252acbfe24728664cc77364bb75a24ecb
+scalene,Sem descrição,https://github.com/plasma-umass/scalene,518,107,9453,157,17540,148,26993,,da91e587fa5a0f5a4416250a628c88ff02638f30
+uvicorn,"An ASGI web server, for Python. 🦄",https://github.com/Kludex/uvicorn,376,27,6622,25,6219,47,12841,,a99c1b76ee9caea67ff98e2ccc457bd372db193f
+thumbor,Sem descrição,https://github.com/thumbor/thumbor,724,3,10337,104,10097,120,20434,,c961b4d7d2ca9ff84d76acf2c9284f2b6315ddcf
+locust,Sem descrição,https://github.com/locustio/locust,663,2,13502,31,10842,116,24344,,3debc468b53f10d00cb7b449c8f6086f2e5c5be1
+aider,Sem descrição,https://github.com/Aider-AI/aider,487,6,7937,37,18118,106,26055,,5dc9490bb35f9729ef2c95d00a19ccd30c26339c
+TradingAgents,TradingAgents: Multi-Agents LLM Financial Trading Framework,https://github.com/TauricResearch/TradingAgents,760,13,7619,76,7287,83,14906,,9fa1196fffbcfd9de5146d2dd2869df84ab99838
+django-allauth,Sem descrição,https://github.com/pennersr/django-allauth,569,81,13605,102,36504,812,50109,,d54917491ecd8073a9bcfd8650a9355b2bb8b9be
+accelerate,Sem descrição,https://github.com/huggingface/accelerate,551,3,13653,52,28990,145,42643,,f47439c1fb24721ea71ab98f9b512726b5a97828
+sqlfluff,Sem descrição,https://github.com/sqlfluff/sqlfluff,947,39,21642,140,104712,333,126354,,6137eee2b2551b1322cf48846147bb8be300a15c
+book-to-skill,"Turn any technical book PDF into a Claude Code skill — ready to study, reference, and use while you work.",https://github.com/virgiliojr94/book-to-skill,557,2,4671,41,2950,25,7621,,e7bb659d3261491c8b28793dcb9102fa64a46c22
+optuna,A hyperparameter optimization framework,https://github.com/optuna/optuna,944,23,20266,98,26094,260,46360,,ada3351fa2c825b1c189568ae8abc2c052214951
+pal-mcp-server,The power of Claude Code / GeminiCLI / CodexCLI + [Gemini / OpenAI / OpenRouter / Azure / Grok / Ollama / Custom Model / All Of The Above] working as one.,https://github.com/BeehiveInnovations/pal-mcp-server,949,35,25982,138,16594,111,42576,,7afc7c1cc96e23992c8f105f960132c657883bb1
+paperless-ngx,Sem descrição,https://github.com/paperless-ngx/paperless-ngx,2853,176,59162,174,41842,206,101004,,bfd5628dcced06c2dd44441f8718ce369c7b6d9f
+python-sdk,Sem descrição,https://github.com/modelcontextprotocol/python-sdk,3196,87,55547,237,37584,495,93131,,77001c96f9507be0f4d009b83210a384a5e08bda
+faker,Sem descrição,https://github.com/joke2k/faker,1856,23,14768,52,337792,734,352560,,affa2c5aada23fc5c00127298a8e904375d32832
+AstrBot,Sem descrição,https://github.com/AstrBotDevs/AstrBot,2467,101,62064,196,120559,521,182623,,bb2e467739c0a0466802da49c62280fc8becf256
+kedro,"Kedro is a toolbox for production-ready data science. It uses software engineering best practices to help you create data engineering and data science pipelines that are reproducible, maintainable, and modular.",https://github.com/kedro-org/kedro,1623,251,23569,88,12941,112,36510,,5c48cc3ec39c9527ed8600ffc09cf0071f269d90
+dvc,🦉 Data Versioning and ML Experiments,https://github.com/treeverse/dvc,1889,115,33818,235,33776,274,67594,,b59add99ee667f2b352cc1be337619f965fe3fea
+OpenMontage,"World's first open-source, agentic video production system. 12 production pipelines, 100+ tools, 700+ agent skill and production-knowledge files. Turn your AI coding assistant into a full video production studio.",https://github.com/calesthio/OpenMontage,1241,32,18393,111,51974,201,70367,,fecb9a1e3cc23ef84de30b272059457a427f16f8
+python-telegram-bot,We have made you a wrapper you can't refuse,https://github.com/python-telegram-bot/python-telegram-bot,3139,522,55733,215,44493,276,100226,,41e3633bd1b4e51693ee57059828a59a9773618a
+pytorch-lightning,"Pretrain, finetune ANY AI model of ANY size on 1 or 10,000+ GPUs with zero code changes.",https://github.com/Lightning-AI/pytorch-lightning,2410,49,50647,262,38573,334,89220,,84df182f50ab34301aabb3c0eb4031815bfb413d
+dspy,DSPy: The framework for programming—not prompting—language models,https://github.com/stanfordnlp/dspy,1788,40,32139,136,49757,272,81896,,2c07ebbee3a66f6e04b71e141c6c198f1b31a129
+apprise,Sem descrição,https://github.com/caronc/apprise,2079,37,83101,198,74019,235,157120,,11936de49694770dd1a32538456150a31b54f0ab
+gradio,Sem descrição,https://github.com/gradio-app/gradio,1319,52,22426,82,75022,674,97448,,99cb78fd277e2992da5c7b3eb459ddd222fa7752
+onnx,Sem descrição,https://github.com/onnx/onnx,1810,10,35513,38,54142,508,89655,,3c41120b9c69657a1dd13407b080bd451ed06c9c
+MinerU,Transforms complex documents like PDFs and Office docs into LLM-ready markdown/JSON for your Agentic workflows.,https://github.com/opendatalab/MinerU,1441,12,33750,123,61365,330,95115,,d7a1bbd496153d7c5a2784a6c6c8dc9fcbb0f7e4
+django-rest-framework,Web APIs for Django. 🎸,https://github.com/encode/django-rest-framework,1367,2,18073,61,10096,79,28169,,f9c0ec57191006f7a45e06969e1c08c110eeeb0b
+EverOS,Sem descrição,https://github.com/EverMind-AI/EverOS,2590,228,49127,313,33534,353,82661,,c3228464293f89c050b50c701df907734f293527
+AutoResearchClaw,Fully autonomous & self-evolving research from idea to paper. Chat an Idea. Get a Paper. 🦞,https://github.com/aiming-lab/AutoResearchClaw,2630,44,29522,101,64712,299,94234,,be4ba4755bf1b52220f25e13b2293b5956590070
+DeepCode,Sem descrição,https://github.com/HKUDS/DeepCode,1784,21,46102,217,90728,392,136830,,aa6ed16148719101b994882c94608ae12e88f870
+data-formulator,Sem descrição,https://github.com/microsoft/data-formulator,1837,144,19667,131,32146,131,51813,,5477f0e236426dc8f74a498ec400414fba7fbc0f
+pytest,"The pytest framework makes it easy to write small tests, yet scales to support complex functional testing",https://github.com/pytest-dev/pytest,2840,171,35311,136,33878,124,69189,,fc9a7ef678f64d17f1c03b619f3842ea1d127e74
+textual,The lean application framework for Python.  Build sophisticated user interfaces with a simple Python API. Run your apps in the terminal and a web browser.,https://github.com/Textualize/textual,2063,15,27872,253,57292,722,85164,,5e5b7ef58b8c5572c13a3ff9027d756623661495
+artemis,Sem descrição,https://github.com/google/artemis,2063,96,42345,235,71897,350,114242,,351ca8422f7b5b54e80a9c1ce03a222e02415b6b
+freqtrade,Sem descrição,https://github.com/freqtrade/freqtrade,1671,95,60926,109,47916,354,108842,,5197bedab82559fac6be6c1539c64b94368fb91c
+nltk,NLTK Source,https://github.com/nltk/nltk,2957,84,39064,248,79440,372,118504,,89e9098e2cfbac2ff2b73a0a9f83342f6f56414e
+ipython,Sem descrição,https://github.com/ipython/ipython,1875,65,22725,115,32670,205,55395,,cf63afd11e2fca4eb4645e9d5b4a712f3549f632
+gunicorn,"gunicorn 'Green Unicorn' is a WSGI HTTP Server for UNIX, fast clients and sleepy applications.",https://github.com/benoitc/gunicorn,2515,65,32661,126,25254,290,57915,,5ced50eedef45f46fa77702f6a6c5e3272bb9278
+poetry,Python packaging and dependency management made easy,https://github.com/python-poetry/poetry,1546,365,37932,144,21191,207,59123,,4acc75e19f128c8340c6f977a35e53b5f7f39071
+taipy,Sem descrição,https://github.com/Avaiga/taipy,2079,128,41907,352,38426,650,80333,,5bcb5749521f9ddcc725c009aca00a88ff724e87
+CowAgent,Sem descrição,https://github.com/zhayujie/CowAgent,1871,50,25030,188,71377,332,96407,,fd75a33d862fe7ea9dec2fa1c0a27f92f181985d
+pipenv,Sem descrição,https://github.com/pypa/pipenv,1347,34,18476,81,129398,595,147874,,a7783051ede5ba7fc4d4ab50d4ceb63947937b2c
+SkillOpt,Sem descrição,https://github.com/microsoft/SkillOpt,1361,11,21018,81,35754,152,56772,,45f65ca04f5f6713bca7b9797b495696ba812751
+dask,Sem descrição,https://github.com/dask/dask,4041,92,64862,167,58741,186,123603,,6c6b72f775e643d684c3f4dfd861815f4dcbfb60
+notebooklm-py,Sem descrição,https://github.com/teng-lin/notebooklm-py,15405,310,287020,887,137023,709,424043,,85143f05b5650bad70bffc72035d4bcaeef70270
+Skill_Seekers,"Convert documentation websites, GitHub repositories, and PDFs into Claude AI skills with automatic conflict detection",https://github.com/yusufkaraaslan/Skill_Seekers,4288,95,53599,197,69364,313,122963,,5b5d8dfca263fa76e6daae9f292890b311ef36aa
+VoiceStudio,"VoiceStudio is the open-source, fully-local ElevenLabs alternative — voice cloning, voice design, video dubbing, dictation, transcription & audiobook creation in 646 languages.",https://github.com/debpalash/VoiceStudio,6846,423,93514,609,96261,392,189775,,5088afa443c15e4549c64baad9297382915b54f6
+marimo,Sem descrição,https://github.com/marimo-team/marimo,10416,246,175973,616,175365,1646,351338,,82a1f1d24c96b7157b6335542540d93edad68ff3
+LangBot,Sem descrição,https://github.com/langbot-app/LangBot,4095,193,90298,353,121323,623,211621,,1fb4f61e77ad55737d32334c5c9b6f9a4595e420
+adk-python,Sem descrição,https://github.com/google/adk-python,12748,581,276246,652,144604,1104,420850,,5ce1d0c15af9edef87692f43230bc5bc01103202
+code-review-graph,"Local-first code intelligence graph for MCP and CLI. Builds a persistent map of your codebase so AI coding tools read only what matters, with benchmarked context reductions on reviews and large-repo workflows.",https://github.com/tirth8205/code-review-graph,3904,108,61000,167,34363,94,95363,,bbdda4b9e4b4818a9f04d7ef96ac0e50da13f208
+LMCache,Sem descrição,https://github.com/LMCache/LMCache,6486,409,128031,466,141036,851,269067,,6a316c3e0174b693dbc9500c7a991477b9f20206
+kornia,🐍 Geometric Computer Vision Library for Spatial AI,https://github.com/kornia/kornia,6330,69,80441,307,71388,578,151829,,696e6c9d55c35a8ac21296199d0e9fd4f866c3a9
+opensre,Build your own AI SRE agents. The open source toolkit for the AI era.,https://github.com/Tracer-Cloud/opensre,13147,336,193899,1252,196956,2045,390855,,1ef6ed233e0a69a7b6a6dc76b3c79f81543a38c3
+DocsGPT,Sem descrição,https://github.com/arc53/DocsGPT,11301,411,150930,514,89103,517,240033,,e13a0408007e4fa95b9a6de2737be9b7aff45890
+graphify,"Turn any codebase, with its docs, SQL schemas, configs, and PDFs, into a queryable knowledge graph. A /graphify skill for Claude Code, Cursor, Codex, and Gemini CLI: local deterministic AST parsing, every edge explained, no vector store.",https://github.com/Graphify-Labs/graphify,5092,23,65089,302,49146,113,114235,,52cb28218eea0c68d80a9f4b2ae102d2fa63e267
+pipecat,"Open Source framework for voice agents, multimodal apps, and realtime AI. Maintained by Daily and the community.",https://github.com/pipecat-ai/pipecat,5616,32,82204,296,146990,943,229194,,f8808cf80239425a268dc778f4f009182d3db812
+saleor,Sem descrição,https://github.com/saleor/saleor,12821,989,411584,1238,233277,2778,644861,,6f714faf25f3dbdd6ee2cbc2427b40cc890990c5
+spec-kit,💫 Toolkit to help you get started with Spec-Driven Development,https://github.com/github/spec-kit,5187,74,86744,274,44061,284,130805,,2ee2b1e8005905db05f5717300a469b3068b908f
+sqlalchemy,Sem descrição,https://github.com/sqlalchemy/sqlalchemy,13019,389,299387,241,147000,412,446387,,4e974a083b5258bcb5817e430bc3b4c441d715a7
+pr-agent,Sem descrição,https://github.com/The-PR-Agent/pr-agent,4704,185,79136,302,34850,110,113986,,8257f6adb2514889fe2f3a96f332a010a4c36538
+sympy,A computer algebra system written in pure Python,https://github.com/sympy/sympy,13171,34,207344,634,248824,892,456168,,e4797f44f5fe4af0566514227eb371131aaf8e48
+openai-agents-python,"A lightweight, powerful framework for multi-agent workflows",https://github.com/openai/openai-agents-python,7917,86,223710,392,131100,541,354810,,64fbde5d02b42ae5f9db668eb0184cdb3fc9d775
+SkillSpector,Sem descrição,https://github.com/NVIDIA/SkillSpector,3717,26,62072,130,54106,134,116178,,17c4d386c6ad1a909601c2f3cd788bd3e6055001
+networkx,Sem descrição,https://github.com/networkx/networkx,4492,29,56961,269,44990,400,101951,,6855cd586982cc2e4710b8eb87251ccf56674bf1
+DeepTutor,Sem descrição,https://github.com/HKUDS/DeepTutor,7314,224,129566,694,203265,1018,332831,,60fb3bdfddb30b7740c7ce3bd9b28d908f2af6db
+pydantic-ai,Sem descrição,https://github.com/pydantic/pydantic-ai,10391,219,278284,297,99338,469,377622,,db141af6d7c4f215259cb16d6cbf48de73018b76
+LightRAG,[EMNLP2025] LightRAG: Simple and Fast Retrieval-Augmented Generation,https://github.com/HKUDS/LightRAG,7290,261,153492,545,100469,224,253961,,cec2aaa2f09349f8d06ec39797f371da97883831
+fastmcp,Sem descrição,https://github.com/PrefectHQ/fastmcp,6674,384,100675,389,60298,430,160973,,55780f73298720762077730e5c81be2750a42e5e
+OpenJarvis,Sem descrição,https://github.com/open-jarvis/OpenJarvis,7644,245,100843,659,127132,695,227975,,13706f2b5b5ba6cac9ad31bc575d9e115213784f

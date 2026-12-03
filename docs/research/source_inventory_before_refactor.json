@@ -1,0 +1,389 @@
+{
+  "captured_at_utc": "2026-11-21T23:43:32.192345+00:00",
+  "git_head": "c457d5a8999b85a03fceb5e15cb6e925ea585d8b",
+  "git_status_short": [
+    " M README.md",
+    " M calibration_suite/check_calibration.py",
+    " M calibration_suite/conftest.py",
+    " M phase1/README.md",
+    " M phase1/docs/EXECUTOR.md",
+    " M phase1/docs/MEETING_BRIEF.md",
+    " M phase1/docs/PILOT_SAMPLE_RATIONALE.md",
+    " M phase1/docs/RESULTS_AND_ARTIFACTS.md",
+    " M phase1/docs/SETUP_NEW_DEVICE.md",
+    " M phase1/isolators/README.md",
+    " M phase1/isolators/phase1-netns-root",
+    " M phase1/isolators/sudo_unshare.sh",
+    " D scripts/analyzer.py",
+    " M scripts/energy_orchestrator.py",
+    " M scripts/phase1_dynamic_launcher.py",
+    " M scripts/phase1_runner.py",
+    " M tests/phase1/test_phase1_executor.py",
+    " M tools/fixture_energy_profiler.py",
+    "?? calibration_suite/test_calibration.py",
+    "?? docs/RESEARCH_WORKFLOW.md",
+    "?? scripts/README.md",
+    "?? scripts/archive_research_artifacts.py",
+    "?? scripts/dynamic_inventory.py",
+    "?? scripts/phase1_dependency_failure_analysis.py",
+    "?? scripts/phase1_energy_manifest.py",
+    "?? scripts/phase1_isolation_failure_analysis.py",
+    "?? scripts/phase1_measurement_audit.py",
+    "?? scripts/phase1_missing_collection_logs.py",
+    "?? scripts/phase1_pilot_eligibility_analysis.py",
+    "?? scripts/pytest_inventory_probe.py",
+    "?? scripts/static_inventory.py"
+  ],
+  "scope": "tracked and untracked nonignored regular files; snapshot before incremental refactoring",
+  "files": [
+    {
+      "path": ".gitignore",
+      "sha256": "3c8bff52b7f450c0bae6f92c1974c913ae24fc12de7e1a6e04b699afebc7be0f",
+      "bytes": 992
+    },
+    {
+      "path": "README.md",
+      "sha256": "29ef3d6b67a2a9774213c2a3c6131ea6cdb779353985ed431ab9aa30a28fde9a",
+      "bytes": 9719
+    },
+    {
+      "path": "calibration_suite/check_calibration.py",
+      "sha256": "77e2671df1979470a308d3015ea8ded7ff204ffc780d1474740c075e78cd8e68",
+      "bytes": 5869
+    },
+    {
+      "path": "calibration_suite/conftest.py",
+      "sha256": "37ba34ef1b6a48b6323943fbcfe967e6285eb357ee4a853be2225b0225fd2bf4",
+      "bytes": 1365
+    },
+    {
+      "path": "calibration_suite/contract_matrix.sh",
+      "sha256": "6096bff21890314c44eb74e27641e869d2a92e571d05bbeb2cdd85b5f1fd8114",
+      "bytes": 969
+    },
+    {
+      "path": "calibration_suite/test_calibration.py",
+      "sha256": "8885fae13fdc763cdfaebbee3cf57c32f288553f54b8622af940c9bcb212f2fd",
+      "bytes": 1413
+    },
+    {
+      "path": "docs/RESEARCH_WORKFLOW.md",
+      "sha256": "285fa8b7773d50c37c5730610f9cf7f12bb0321a5762ec2c1d52e539e4a97c16",
+      "bytes": 3978
+    },
+    {
+      "path": "docs/projeto_ic_original.pdf",
+      "sha256": "1efe302232a31a78d92b7ba2626b1906a8e291e1b1b37a74bc642d7085dd0958",
+      "bytes": 135066
+    },
+    {
+      "path": "input_data/candidates.txt",
+      "sha256": "608797d4a52e1328e54d637ba965fc3411dd68fb130e9c945c03eb8c28cb47b9",
+      "bytes": 19903
+    },
+    {
+      "path": "input_data/mined_projects.csv",
+      "sha256": "a81420577b335da08d65e1d46a2212f78af1f32f81a864b0e51198a908adf883",
+      "bytes": 72320
+    },
+    {
+      "path": "input_data/mini_lote.csv",
+      "sha256": "947cfcfbd17e5810e8950459697a2d63a33739db8bacd15f2d0e70184156f421",
+      "bytes": 388
+    },
+    {
+      "path": "phase1/README.md",
+      "sha256": "088fc012dae03764a80129970ab0ab0761990f94a39630ef34a203b2e9ce6c2b",
+      "bytes": 4171
+    },
+    {
+      "path": "phase1/controls/README.md",
+      "sha256": "bb2e14e3c9859eb5cad1c382f28d183ef91ff3343e27c5656f3abaff0b9eab99",
+      "bytes": 1078
+    },
+    {
+      "path": "phase1/controls/conftest.py",
+      "sha256": "bc72605a5349fa19f9c74de180eab9c4c87f87489fe56f9f5bcaf0b571500c3e",
+      "bytes": 1110
+    },
+    {
+      "path": "phase1/controls/requirements.txt",
+      "sha256": "1095124590665706f6a453b1c975802e4e1f03e3d61498dd11e948c388fdc70d",
+      "bytes": 79
+    },
+    {
+      "path": "phase1/controls/test_circuit_breaker.py",
+      "sha256": "a9de46820f54e57044f6fc7f6feebf3802d9ea786cf3b605b2d50930bc658e15",
+      "bytes": 668
+    },
+    {
+      "path": "phase1/controls/test_controls.py",
+      "sha256": "b6b50b3c9c57bf6fe21af587aa609c3a57c40beb66d07d5834329a5c40451797",
+      "bytes": 599
+    },
+    {
+      "path": "phase1/controls/test_positive.py",
+      "sha256": "e71ce304e493e104b0d0f3ecf15c92bcb10857fd398195948b51a6845b0f1e45",
+      "bytes": 277
+    },
+    {
+      "path": "phase1/data/catalog/archive/README.md",
+      "sha256": "65c70cae999f522e955533c2a3a63442560f4e895cc50e492cd7d8d276f9dafc",
+      "bytes": 651
+    },
+    {
+      "path": "phase1/data/catalog/archive/legacy/fixture_catalog_unpinned.csv",
+      "sha256": "85b5ff79b349685ae96d0e0333dbe9fc4ca94dc034c63909b0ed674a2f424d92",
+      "bytes": 13058329
+    },
+    {
+      "path": "phase1/data/catalog/archive/recovery/fixture_catalog_batch_partial.csv",
+      "sha256": "f90e390b0bb505bf8a556cf801bb95cb0c5bef878bf8d52509c1fc58c691f999",
+      "bytes": 25664
+    },
+    {
+      "path": "phase1/data/catalog/catalog_project_status.csv",
+      "sha256": "5ee3c76840535b03612efe4ddd9c53bcb4741544df630167ed1f1ac114c623b8",
+      "bytes": 88
+    },
+    {
+      "path": "phase1/data/catalog/fixture_catalog_batch.csv",
+      "sha256": "f8bc9d0bc1d4b46ff59c8fb9c1ff43680d99a350de682a70111276344803acb4",
+      "bytes": 16973913
+    },
+    {
+      "path": "phase1/data/pilot/full_417_sample.csv",
+      "sha256": "78233fc2f049546f9b5b636f2c9d9674026bd58cce468be6766f81fa0ad78753",
+      "bytes": 63842
+    },
+    {
+      "path": "phase1/data/pilot/full_417_sample_audit.csv",
+      "sha256": "6cf2b6c2e1992a21a2164d1ce1c431dfd84651457ea1df3b443a00ab2d179ce0",
+      "bytes": 47888
+    },
+    {
+      "path": "phase1/data/pilot/pilot_sample.csv",
+      "sha256": "d11402a8aad22154e88a1b7c4f10beea1e89eefd36885dfa9d5802112b5d2620",
+      "bytes": 4994
+    },
+    {
+      "path": "phase1/data/pilot/pilot_sample_audit.csv",
+      "sha256": "6cf2b6c2e1992a21a2164d1ce1c431dfd84651457ea1df3b443a00ab2d179ce0",
+      "bytes": 47888
+    },
+    {
+      "path": "phase1/docs/CALIBRATION_DESIGN_DRAFT.md",
+      "sha256": "30453605315ae10cf1fe424dbfdea015acd35e46f05ff17ec9a61a29bf3ae37d",
+      "bytes": 11082
+    },
+    {
+      "path": "phase1/docs/DECISION_LOG.md",
+      "sha256": "833091f0d5a447cd4b25f84e032ca2903a21fa512cf7c08485eafa338f902706",
+      "bytes": 6726
+    },
+    {
+      "path": "phase1/docs/EXECUTOR.md",
+      "sha256": "3c176fa4d50972a0c2d1cbcc00a7c4717ff34ae8044ff6f5966da51b06fb4130",
+      "bytes": 5325
+    },
+    {
+      "path": "phase1/docs/MEETING_BRIEF.md",
+      "sha256": "46d3c59824e76835d5822657f60e769bcf4425f8fad446f989143a65798ee9f2",
+      "bytes": 8919
+    },
+    {
+      "path": "phase1/docs/PARTIAL_PILOT_ANALYSIS.md",
+      "sha256": "ec2afc284624707ae2a36e5cb3136134d8e1bd47d97856e1633ee3d0096071de",
+      "bytes": 7244
+    },
+    {
+      "path": "phase1/docs/PILOT_SAMPLE_RATIONALE.md",
+      "sha256": "3fdee571d7c68c10308dbec74309ddd8b5e1aa499febbfdb451bde3d9fddbd19",
+      "bytes": 4768
+    },
+    {
+      "path": "phase1/docs/PREREGISTRATION.md",
+      "sha256": "166a83e65d2532f68dbda550233eb5ef8ecc36e571d8ac7e5032400d94234c15",
+      "bytes": 6477
+    },
+    {
+      "path": "phase1/docs/PREREGISTRATION_V2.md",
+      "sha256": "b312f9af5281471fb7150bd6e65a1b1a7d94c652e15f9878c9abb1607da0ecb7",
+      "bytes": 7951
+    },
+    {
+      "path": "phase1/docs/RESULTS_AND_ARTIFACTS.md",
+      "sha256": "b3bef6cd7dc1214befc053018f9dbc635d61d98d81b71347583995e6f6a00e73",
+      "bytes": 3773
+    },
+    {
+      "path": "phase1/docs/SETUP_NEW_DEVICE.md",
+      "sha256": "d58f9672c858718abd4592388d5ecf0acf7a2815e2c62f6382995c2d602d869c",
+      "bytes": 5618
+    },
+    {
+      "path": "phase1/docs/STATIC_CATALOG.md",
+      "sha256": "6ea947ac9e098eda98ac3da4740712cb257d57c311a3dc2fb2ca97c29a943fa2",
+      "bytes": 2441
+    },
+    {
+      "path": "phase1/isolators/README.md",
+      "sha256": "9d0e18130ac62cc7ee7c90414f264e2d1d9530687ef283d77366815973997f32",
+      "bytes": 7989
+    },
+    {
+      "path": "phase1/isolators/phase1-netns-root",
+      "sha256": "d503b83a4d047d3f691dc8ab40598a4fb1f86754fd31baa46d9461c86e0b6e00",
+      "bytes": 4916
+    },
+    {
+      "path": "phase1/isolators/phase1runner.sudoers",
+      "sha256": "e9547d748991778f1e611833dc748cf7bb2578d4ed0eb3948ef91860df65d485",
+      "bytes": 221
+    },
+    {
+      "path": "phase1/isolators/study_user.sh",
+      "sha256": "eb4b311a6befab7a6690b13f82dc94416b0f7eaaafc9ae82413c9a3dc1ce5bdb",
+      "bytes": 1116
+    },
+    {
+      "path": "phase1/isolators/sudo_unshare.sh",
+      "sha256": "25082676f1b27c9165941948d71183d892c07b3a4f4203dfe89771ee1512f3c8",
+      "bytes": 1250
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "f2937780cbea9c15d525f24362db9f7af7338c8d4a69158d478eb51ee13d4abc",
+      "bytes": 313
+    },
+    {
+      "path": "scripts/README.md",
+      "sha256": "80c15976ff3b2ad89f433906a965abe6e8a16569f2c34f4068afaaad451a8d00",
+      "bytes": 3055
+    },
+    {
+      "path": "scripts/analyzer.py",
+      "state": "missing_or_nonregular"
+    },
+    {
+      "path": "scripts/archive_research_artifacts.py",
+      "sha256": "7d14975989808ec27c541b1ab500835651ffbd45ef5736e61df392414fa038a6",
+      "bytes": 4633
+    },
+    {
+      "path": "scripts/dynamic_inventory.py",
+      "sha256": "15fa9bb03b4c74d03498244bca12c7bb1f687d36d2211db25d5b377e27faaa53",
+      "bytes": 39365
+    },
+    {
+      "path": "scripts/energy_orchestrator.py",
+      "sha256": "2ffb064cdf64e6e2b19acd329034ac87301421ab63a504bd56aa8642b1974ced",
+      "bytes": 86949
+    },
+    {
+      "path": "scripts/generate_pilot.py",
+      "sha256": "85e8ce1be3de616a5254b1cb815ee9ae0b3537c3e70417cf7a3fe7e1c1f9463d",
+      "bytes": 12099
+    },
+    {
+      "path": "scripts/phase1_catalog.py",
+      "sha256": "3c31d1dfdb21fa8232cdc773ff48057abb217a8e96b91b09b1c7e00f1c367afc",
+      "bytes": 23548
+    },
+    {
+      "path": "scripts/phase1_catalog_batch.py",
+      "sha256": "0532d1dc5845b7eb1ebea321c8a0d70cc357e56b54c990b0e3384edfccd625c7",
+      "bytes": 19213
+    },
+    {
+      "path": "scripts/phase1_dependency_failure_analysis.py",
+      "sha256": "18229ec10a9fe3ea89617c054bd68660f8c2fb4b5fb77b3e64214133208d246b",
+      "bytes": 9500
+    },
+    {
+      "path": "scripts/phase1_dynamic_launcher.py",
+      "sha256": "4db6df80f840730cee7eedd84e26859f9eb2278c84d7a7047d1a35a5efb6a8ce",
+      "bytes": 97580
+    },
+    {
+      "path": "scripts/phase1_energy_manifest.py",
+      "sha256": "5bf51d2a49cbe2b7e6b7db499fc00b80be2c937e54e49a4416b06486c8284a12",
+      "bytes": 5276
+    },
+    {
+      "path": "scripts/phase1_isolation_failure_analysis.py",
+      "sha256": "432100386f1865e883ebbdd90848e223bd127ab3bfe1a30070d0b82851b2f6d0",
+      "bytes": 8332
+    },
+    {
+      "path": "scripts/phase1_measurement_audit.py",
+      "sha256": "0bb91ea0d438475ad21e046fe46e70eecbe1d62babc8142800429081b8f91634",
+      "bytes": 6596
+    },
+    {
+      "path": "scripts/phase1_missing_collection_logs.py",
+      "sha256": "208a43bc803f9ad403ff164e56958f44c97e80fbe223fe9e4de6619c1341cb7c",
+      "bytes": 4213
+    },
+    {
+      "path": "scripts/phase1_network_check.py",
+      "sha256": "44e3068d1e981f4a9db05a19b1f2ebf20214ad35c572f37d5ea87916a8ffd378",
+      "bytes": 4137
+    },
+    {
+      "path": "scripts/phase1_pilot_eligibility_analysis.py",
+      "sha256": "4a6393a3bea19766b7355a664f7f2e2bc4f10359cc5998de84e36eef4683a179",
+      "bytes": 14715
+    },
+    {
+      "path": "scripts/phase1_probe.py",
+      "sha256": "4bd21b2ea94ebda60d4843d76cc9732873d6099b6ee0ec93b268cf4a85dc7236",
+      "bytes": 14831
+    },
+    {
+      "path": "scripts/phase1_runner.py",
+      "sha256": "00bb6ba7efbb37643584a9d4c12891f839ddb7035bbf4449d94ccb4994b999c0",
+      "bytes": 12213
+    },
+    {
+      "path": "scripts/pytest_inventory_probe.py",
+      "sha256": "b1513af8bd87e03ad5c9c92e0e6bfa05bed037580158fd9dfe21bade2e89dc3f",
+      "bytes": 5023
+    },
+    {
+      "path": "scripts/repo_miner.py",
+      "sha256": "e194cf2b0899acfef48651c269666ae9fccf0beb38fb34e06da617ee3acd2c84",
+      "bytes": 15396
+    },
+    {
+      "path": "scripts/run_guarded_pilot.sh",
+      "sha256": "08e4cfa27666f7c73c5c5fa978dc66187469cbc4fe27d97cc786c08eb8bd335b",
+      "bytes": 3830
+    },
+    {
+      "path": "scripts/static_inventory.py",
+      "sha256": "c4e8e90c321af44d8cefa03f4225ea4e8513dc4f47edddedda87122af83cae21",
+      "bytes": 17909
+    },
+    {
+      "path": "tests/phase1/test_phase1_catalog.py",
+      "sha256": "443785303790e251e0bfd0800a5893c9458b734b879b947869faeb7d1db66a6e",
+      "bytes": 8748
+    },
+    {
+      "path": "tests/phase1/test_phase1_executor.py",
+      "sha256": "4f6e48dfc57e2680ea59b53845b776af25bbc1b0f2421516aa60573d9d1b08cb",
+      "bytes": 4056
+    },
+    {
+      "path": "tests/phase1/test_phase1_probe.py",
+      "sha256": "2507879b6991c53e85f208b36884e45c1294ccfb17e7b93fb0e157aa5fa81d6b",
+      "bytes": 1374
+    },
+    {
+      "path": "tools/fixture_energy_profiler.py",
+      "sha256": "635c56891ffdb30cb3a950893d7d4b956598c2818938de2eee4fa08a85b2ce16",
+      "bytes": 82549
+    }
+  ]
+}

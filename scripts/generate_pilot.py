@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
+import os
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -107,6 +109,7 @@ def build_catalog_summary(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs" / "phase1_default.json")
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     parser.add_argument("--projects", type=Path, default=DEFAULT_PROJECTS)
     parser.add_argument(
@@ -121,6 +124,19 @@ def main() -> int:
         "--acknowledge-zero-fixture", action="append", default=[], metavar="PROJECT_ID",
         help="Confirma revisão manual de divergência: mineração > 0, catálogo = 0. Repetível.",
     )
+    preliminary = argparse.ArgumentParser(add_help=False)
+    preliminary.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs" / "phase1_default.json")
+    config_args, _ = preliminary.parse_known_args()
+    try:
+        config = json.loads(config_args.config.read_text(encoding="utf-8"))
+        if not isinstance(config, dict):
+            raise ValueError("configuração deve ser um objeto JSON")
+        parser.set_defaults(
+            size=os.environ.get("PHASE1_CONFIG_SAMPLE_SIZE", config.get("sample_size", 30)),
+            seed=os.environ.get("PHASE1_CONFIG_SAMPLE_SEED", config.get("sample_seed", 42)),
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        parser.error(f"configuração inválida {config_args.config}: {exc}")
     args = parser.parse_args()
 
     for path in (args.catalog, args.projects):

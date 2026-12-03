@@ -21,7 +21,7 @@ while [[ "$#" -gt 0 && "$1" != "--" ]]; do
   name="${assignment%%=*}"
   [[ "$assignment" == *=* ]] || die "malformed environment assignment"
   case "$name" in
-    PATH|HOME|TMPDIR|LANG|LC_ALL|PYTHONPATH|PYTHONUNBUFFERED|PHASE1_PROJECT_ID|PHASE1_PROJECT_ROOT|PHASE1_RUN_ID|PHASE1_OUTPUT|PHASE1_STATIC_INVENTORY|PHASE1_PRIOR_DEPENDENCY_MAP|PHASE1_CIRCUIT_BREAKER_K)
+    PATH|HOME|TMPDIR|LANG|LC_ALL|PYTHONPATH|PYTHONUNBUFFERED|PHASE1_PROJECT_ID|PHASE1_PROJECT_ROOT|PHASE1_RUN_ID|PHASE1_OUTPUT|PHASE1_STATIC_INVENTORY|PHASE1_PRIOR_DEPENDENCY_MAP|PHASE1_CIRCUIT_BREAKER_K|PHASE1_MEMORY_MAX_GIB|PHASE1_MEMORY_SWAP_MAX_GIB|PHASE1_COMMAND_TIMEOUT_SECONDS)
       env_args+=("$assignment")
       ;;
     *) die "environment variable is not allowlisted: $name" ;;
@@ -37,7 +37,46 @@ target_gid="$(/usr/bin/id -g phase1runner)"
 docker_gid="$(/usr/bin/getent group docker | /usr/bin/cut -d: -f3 || true)"
 [[ -z "$docker_gid" || "$target_gid" != "$docker_gid" ]] || die "phase1runner primary group is docker"
 
-exec /usr/bin/unshare --net --pid --fork --mount-proc -- /bin/bash -c '
+memory_max_gib=9
+memory_swap_max_gib=3
+command_timeout_seconds=1800
+for assignment in "${env_args[@]}"; do
+  if [[ "${assignment%%=*}" == PHASE1_MEMORY_MAX_GIB ]]; then
+    memory_max_gib="${assignment#*=}"
+  elif [[ "${assignment%%=*}" == PHASE1_MEMORY_SWAP_MAX_GIB ]]; then
+    memory_swap_max_gib="${assignment#*=}"
+  elif [[ "${assignment%%=*}" == PHASE1_COMMAND_TIMEOUT_SECONDS ]]; then
+    command_timeout_seconds="${assignment#*=}"
+  fi
+done
+[[ "$memory_max_gib" =~ ^[1-9]$ ]] || die "PHASE1_MEMORY_MAX_GIB must be an integer from 1 through 9"
+[[ "$memory_swap_max_gib" =~ ^[0-8]$ ]] || die "PHASE1_MEMORY_SWAP_MAX_GIB must be an integer from 0 through 8"
+[[ "$command_timeout_seconds" =~ ^[1-9][0-9]{0,3}$ ]] || die "PHASE1_COMMAND_TIMEOUT_SECONDS must be an integer from 1 through 9999"
+(( command_timeout_seconds <= 7200 )) || die "PHASE1_COMMAND_TIMEOUT_SECONDS must be at most 7200 seconds"
+[[ -x /usr/bin/systemd-run && -x /usr/bin/systemctl ]] || die "systemd-run/systemctl are required for per-project memory containment"
+
+memory_high_gib=$((memory_max_gib - 1))
+(( memory_high_gib >= 1 )) || memory_high_gib=1
+unit_suffix="$(/usr/bin/tr -d '-' < /proc/sys/kernel/random/uuid)"
+unit="phase1-project-${target_uid}-${BASHPID}-${unit_suffix}.service"
+runtime_max_seconds=$((command_timeout_seconds - 10))
+(( runtime_max_seconds >= 1 )) || runtime_max_seconds=1
+command_env_args=()
+for assignment in "${env_args[@]}"; do
+  [[ "${assignment%%=*}" == PHASE1_COMMAND_TIMEOUT_SECONDS ]] || command_env_args+=("$assignment")
+done
+
+if /usr/bin/systemd-run --expand-environment=no --quiet --wait --pipe \
+  --unit="$unit" --service-type=exec \
+  --working-directory="$PWD" \
+  --property="RuntimeMaxSec=${runtime_max_seconds}s" \
+  --property=TimeoutStopSec=5s \
+  --property=KillMode=control-group \
+  --property="MemoryHigh=${memory_high_gib}G" \
+  --property="MemoryMax=${memory_max_gib}G" \
+  --property="MemorySwapMax=${memory_swap_max_gib}G" \
+  --property=OOMPolicy=kill \
+  -- /usr/bin/unshare --net --pid --fork --mount-proc -- /bin/bash -c '
   set -euo pipefail
   uid="$1"; gid="$2"; shift 2
   env_args=()
@@ -48,4 +87,20 @@ exec /usr/bin/unshare --net --pid --fork --mount-proc -- /bin/bash -c '
   /usr/sbin/ip link set lo up
   exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups -- \
     /usr/bin/env -i "${env_args[@]}" "PHASE1_RUN_UID=$uid" "PHASE1_RUN_GID=$gid" "$@"
-' phase1-netns "$target_uid" "$target_gid" "${env_args[@]}" -- "$@"
+  ' phase1-netns "$target_uid" "$target_gid" "${command_env_args[@]}" -- "$@"; then
+  status=0
+else
+  status=$?
+fi
+
+# systemd retains failed transient units until reset-failed. Read the unit result
+# before cleanup so the unprivileged supervisor can checkpoint a confirmed cgroup OOM.
+unit_result="$(/usr/bin/systemctl show --property=Result --value "$unit" 2>/dev/null || true)"
+if [[ "$unit_result" == "oom-kill" ]]; then
+  echo "PHASE1_CGROUP_OOM=1 unit=$unit memory_max_gib=$memory_max_gib memory_swap_max_gib=$memory_swap_max_gib" >&2
+elif [[ "$unit_result" == "timeout" ]]; then
+  echo "PHASE1_CGROUP_TIMEOUT=1 unit=$unit runtime_max_seconds=$runtime_max_seconds" >&2
+  status=124
+fi
+/usr/bin/systemctl reset-failed "$unit" >/dev/null 2>&1 || true
+exit "$status"

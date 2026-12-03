@@ -41,6 +41,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised by module imports
 
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CONFIG = ROOT / "configs" / "phase1_default.json"
 RUNNER = ROOT / "scripts" / "phase1_runner.py"
 SAMPLE = ROOT / "phase1" / "data" / "pilot" / "pilot_sample.csv"
 SHA_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
@@ -72,10 +73,12 @@ TERMINAL_PILOT_STATUSES = COMPLETED_PROJECT_STATUSES | {
     "dependency_unresolvable",
     "no_compatible_python_candidate",
     "collection_unviable_for_all_python_candidates",
+    "project_oom_terminated",
 }
 
 
-def run(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int) -> dict[str, Any]:
+def run(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int,
+        memory_limit_gib: int | None = None) -> dict[str, Any]:
     """Run argv without a shell and retain bounded output and timeout status."""
     started = time.monotonic()
     proc: subprocess.Popen[bytes] | None = None
@@ -92,8 +95,19 @@ def run(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int) -> dic
                 del tail[:-20000]
 
     try:
+        command = argv
+        if memory_limit_gib is not None:
+            prlimit = shutil.which("prlimit", path=env.get("PATH"))
+            if not prlimit:
+                raise OSError("prlimit é obrigatório para limitar a memória da instalação")
+            command = [prlimit, f"--as={memory_limit_gib * 1024 ** 3}", "--", *argv]
+        child_env = dict(env)
+        # The isolation wrapper starts the command in a separate systemd unit.
+        # Pass its wall-clock budget through so systemd can stop that unit too;
+        # killing only the systemd-run client leaves the service alive.
+        child_env["PHASE1_COMMAND_TIMEOUT_SECONDS"] = str(max(1, int(timeout)))
         proc = subprocess.Popen(
-            argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            command, cwd=cwd, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             start_new_session=True,
         )
         readers = [
@@ -104,16 +118,22 @@ def run(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int) -> dic
             reader.start()
         proc.wait(timeout=timeout)
         for reader in readers:
-            reader.join()
-        proc.stdout.close()
-        proc.stderr.close()
+            reader.join(timeout=2)
+        stderr_text = redact(bytes(tails["stderr"]).decode("utf-8", "replace"))
+        stdout_text = redact(bytes(tails["stdout"]).decode("utf-8", "replace"))
+        cgroup_timeout = "PHASE1_CGROUP_TIMEOUT=1" in stderr_text
+        for reader, stream in zip(readers, (proc.stdout, proc.stderr)):
+            if not reader.is_alive():
+                stream.close()
         return {
             "argv": [redact(str(arg)) for arg in argv],
-            "returncode": proc.returncode,
-            "timed_out": False,
+            "memory_limit_kind": "rlimit_as_per_process" if memory_limit_gib is not None else None,
+            "memory_limit_gib": memory_limit_gib,
+            "returncode": 124 if cgroup_timeout else proc.returncode,
+            "timed_out": cgroup_timeout,
             "seconds": round(time.monotonic() - started, 3),
-            "stdout": redact(bytes(tails["stdout"]).decode("utf-8", "replace")),
-            "stderr": redact(bytes(tails["stderr"]).decode("utf-8", "replace")),
+            "stdout": stdout_text,
+            "stderr": stderr_text,
         }
     except subprocess.TimeoutExpired:
         if proc is not None:
@@ -129,14 +149,16 @@ def run(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int) -> dic
                 except ProcessLookupError:
                     pass
                 proc.wait()
-            for reader in locals().get("readers", []):
-                reader.join()
-            if proc.stdout:
-                proc.stdout.close()
-            if proc.stderr:
-                proc.stderr.close()
+            readers = locals().get("readers", [])
+            for reader in readers:
+                reader.join(timeout=2)
+            for reader, stream in zip(readers, (proc.stdout, proc.stderr)):
+                if not reader.is_alive() and stream:
+                    stream.close()
         return {
             "argv": [redact(str(arg)) for arg in argv],
+            "memory_limit_kind": "rlimit_as_per_process" if memory_limit_gib is not None else None,
+            "memory_limit_gib": memory_limit_gib,
             "returncode": None,
             "timed_out": True,
             "seconds": round(time.monotonic() - started, 3),
@@ -146,6 +168,8 @@ def run(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int) -> dic
     except OSError as exc:
         return {
             "argv": [redact(str(arg)) for arg in argv],
+            "memory_limit_kind": "rlimit_as_per_process" if memory_limit_gib is not None else None,
+            "memory_limit_gib": memory_limit_gib,
             "returncode": 127,
             "timed_out": False,
             "seconds": round(time.monotonic() - started, 3),
@@ -204,7 +228,7 @@ def installation_strategies(repo: Path) -> list[tuple[str, list[str]]]:
     pyproject = repo / "pyproject.toml"
     editable_project = pyproject.is_file() or (repo / "setup.py").is_file() or (repo / "setup.cfg").is_file()
     requirement_files = _test_requirement_files(repo)
-    if pyproject.is_file():
+    if pyproject.is_file() or (repo / "setup.cfg").is_file():
         try:
             manifest = tomllib.loads(pyproject.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, tomllib.TOMLDecodeError):
@@ -505,7 +529,8 @@ def project_python_request(repo: Path, fallback: str, override: str | None = Non
 def install_project_dependencies(
     repo: Path, *, project_id: str, python: str, uv: str,
     base_env: dict[str, str], timeout: int, cache_root: Path,
-    python_request_override: str | None = None,
+    python_request_override: str | None = None, memory_limit_gib: int = 9,
+    freeze_timeout: int = 60, environment_check_timeout: int = 30,
 ) -> dict[str, Any]:
     """Try each install recipe in a fresh venv and promote the first success."""
     strategies = installation_strategies(repo)
@@ -538,7 +563,7 @@ def install_project_dependencies(
         env["UV_CONCURRENT_INSTALLS"] = "1"
 
         create = run([uv, "venv", "--python", python_request, str(attempt)],
-                     cwd=repo, env=env, timeout=timeout)
+                     cwd=repo, env=env, timeout=timeout, memory_limit_gib=memory_limit_gib)
         attempt_record["venv_creation"] = create
         if create["returncode"] != 0 or create["timed_out"] or not attempt_python.is_file():
             attempt_record["category"] = "venv_creation_error" if not create["timed_out"] else "timeout"
@@ -548,7 +573,7 @@ def install_project_dependencies(
             continue
 
         install = run([uv, *install_args[:2], "--python", str(attempt_python), *install_args[2:]],
-                      cwd=repo, env=env, timeout=timeout)
+                      cwd=repo, env=env, timeout=timeout, memory_limit_gib=memory_limit_gib)
         attempt_record["project_install"] = install
         if install["returncode"] == 0 and not install["timed_out"]:
             # Resolve profiler-owned test tools outside the project's checkout.
@@ -559,7 +584,7 @@ def install_project_dependencies(
                 uv, "pip", "install", "--python", str(attempt_python),
                 "pytest", "pytest-timeout", "pytest-asyncio", "pytest-json-report",
                 "pytest-forked", "pytest-cov", "pytest-xdist",
-            ], cwd=cache_root, env=env, timeout=timeout)
+            ], cwd=cache_root, env=env, timeout=timeout, memory_limit_gib=memory_limit_gib)
             attempt_record["test_tooling_install"] = tools
         else:
             tools = None
@@ -567,7 +592,7 @@ def install_project_dependencies(
         if (install["returncode"] == 0 and not install["timed_out"]
                 and tools is not None and tools["returncode"] == 0 and not tools["timed_out"]):
             snapshot = run([uv, "pip", "freeze", "--python", str(attempt_python)],
-                           cwd=repo, env=env, timeout=60)
+                           cwd=repo, env=env, timeout=freeze_timeout, memory_limit_gib=memory_limit_gib)
             attempt_record["resolved_packages"] = snapshot
         else:
             snapshot = None
@@ -583,7 +608,7 @@ def install_project_dependencies(
             promoted_check = run([
                 str(ready_python), "-c",
                 "import pytest, sys; print(sys.executable); print(pytest.__version__)",
-            ], cwd=repo, env=env, timeout=30)
+            ], cwd=repo, env=env, timeout=environment_check_timeout, memory_limit_gib=memory_limit_gib)
             attempt_record["post_promotion_check"] = promoted_check
             if promoted_check["returncode"] != 0:
                 attempt_record["category"] = "promoted_environment_not_usable"
@@ -652,6 +677,8 @@ def clean_environment(args: argparse.Namespace, temp_root: Path) -> dict[str, st
         "PYTHONDONTWRITEBYTECODE": "1",
         "PHASE1_RUN_UID": str(args.run_uid),
         "PHASE1_RUN_GID": str(args.run_gid),
+        "PHASE1_MEMORY_MAX_GIB": str(args.project_memory_max_gib),
+        "PHASE1_MEMORY_SWAP_MAX_GIB": str(args.project_swap_max_gib),
     }
 
 
@@ -667,7 +694,7 @@ def validate_isolation(args: argparse.Namespace, temp_root: Path, env: dict[str,
         "--workspace", str(validation_dir),
         "--timeout-per-test", str(args.timeout_per_test),
     ]
-    result = run(argv, cwd=ROOT, env=env, timeout=45 * 60)
+    result = run(argv, cwd=ROOT, env=env, timeout=args.preflight_timeout)
     report_path = validation_dir / "validation" / "isolation_validation.json"
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -743,6 +770,33 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
     temporary.replace(path)
 
 
+def _compact_isolation_preflight(preflight: dict[str, Any]) -> dict[str, Any]:
+    """Keep actionable failed-control diagnostics in the project checkpoint."""
+    report = preflight.get("report") or {}
+    controls = report.get("controls") or {}
+    failed: dict[str, Any] = {}
+    for name, control in controls.items():
+        if not isinstance(control, dict) or control.get("passed") is not False:
+            continue
+        run = control.get("run") if isinstance(control.get("run"), dict) else control
+        failed[name] = {
+            "returncode": run.get("returncode"),
+            "timed_out": run.get("timed_out"),
+            "stderr": redact(str(run.get("stderr") or ""))[-4000:],
+            "stdout": redact(str(run.get("stdout") or ""))[-1000:],
+            "checks": control.get("checks"),
+        }
+    runner = preflight.get("run") or {}
+    return {
+        "passed": preflight.get("passed"),
+        "report_passed": report.get("passed"),
+        "runner_returncode": runner.get("returncode"),
+        "runner_timed_out": runner.get("timed_out"),
+        "runner_stderr": redact(str(runner.get("stderr") or ""))[-4000:],
+        "failed_controls": failed,
+    }
+
+
 def _compact_project_record(project: dict[str, Any], checkpoint: Path | None = None) -> dict[str, Any]:
     """Keep the in-memory progress record small; detailed probe data stays in its checkpoint."""
     compact: dict[str, Any] = {
@@ -756,6 +810,8 @@ def _compact_project_record(project: dict[str, Any], checkpoint: Path | None = N
             "collection_minimum_fraction", "collection_error_count", "collection_status",
             "pytest_run_classification", "setup_only_comparison_selected",
             "fixture_repetition_summary", "incomplete_execution", "python_requirement",
+            "project_memory_max_gib",
+            "project_swap_max_gib",
             "clone", "checkout",
         ) if key in project
     }
@@ -806,6 +862,12 @@ def _compact_project_record(project: dict[str, Any], checkpoint: Path | None = N
             "seconds": row.get("run", {}).get("seconds"),
             "test_count": len(row.get("metadata", {}).get("test_ids", [])),
             "collection_error_count": len(row.get("metadata", {}).get("collection_errors", [])),
+            "isolation_preflight": _compact_isolation_preflight(
+                row.get("run", {}).get("isolation_preflight", {})
+            ) if row.get("run", {}).get("isolation_preflight") else None,
+            "isolation_preflight_artifact": row.get("run", {}).get(
+                "isolation_preflight_artifact"
+            ),
         }
         for row in project.get("collection_runs", [])
     ]
@@ -867,6 +929,10 @@ def _progress_manifest(record: dict[str, Any]) -> dict[str, Any]:
         "status": record.get("status"),
         "tooling_fingerprint": record.get("tooling_fingerprint"),
         "sample": record.get("sample"),
+        "provenance_override": record.get("provenance_override", False),
+        "resumed_from_progress": record.get("resumed_from_progress"),
+        "run_configuration": record.get("run_configuration"),
+        "tooling_git_commit": record.get("tooling_git_commit"),
         "projects": record.get("projects", []),
     }
 
@@ -875,6 +941,20 @@ def _pytest_execution_completed(run: dict[str, Any]) -> bool:
     """Pytest rc=1 means tests/collection failed but the run finished; negative/2+ did not."""
     code = run.get("returncode")
     return not run.get("timed_out", False) and isinstance(code, int) and 0 <= code <= 1
+
+
+def _execution_termination_classification(run: dict[str, Any]) -> str:
+    """Distinguish SIGKILL (OOM suspected) from a normal pytest failure or timeout."""
+    if "PHASE1_CGROUP_OOM=1" in str(run.get("stderr", "")):
+        return "oom_confirmed_project_memory_limit"
+    if run.get("timed_out"):
+        return "timeout"
+    code = run.get("returncode")
+    if code in (-signal.SIGKILL, 128 + signal.SIGKILL):
+        return "oom_suspected"
+    if isinstance(code, int) and code < 0:
+        return "terminated_by_signal"
+    return "pytest_aborted_or_internal_error"
 
 
 def _isolated_pytest(args: argparse.Namespace, *, temp_root: Path,
@@ -886,9 +966,17 @@ def _isolated_pytest(args: argparse.Namespace, *, temp_root: Path,
     """Run a single isolated pytest phase, validating the sandbox each time."""
     preflight = validate_isolation(args, temp_root, base_env, python=python)
     if not preflight["passed"]:
+        preflight_artifact = artifact_dir / f"{run_id}.isolation_preflight.json"
+        _write_json(preflight_artifact, {
+            "schema_version": 1,
+            "project_id": project_id,
+            "run_id": run_id,
+            **preflight,
+        })
         return ({"returncode": 125, "timed_out": False, "seconds": 0,
                  "stdout": "", "stderr": "isolation controls failed",
-                 "isolation_preflight": preflight}, {})
+                 "isolation_preflight": preflight,
+                 "isolation_preflight_artifact": str(preflight_artifact)}, {})
     output = artifact_dir / f"{run_id}.json"
     env = _probe_environment(
         base_env, project_id=project_id, repo=repo, run_id=run_id,
@@ -981,6 +1069,8 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
     })
     result: dict[str, Any] = {
         "project_id": pid, "commit_sha": project.get("commit_sha"),
+        "project_memory_max_gib": args.project_memory_max_gib,
+        "project_swap_max_gib": args.project_swap_max_gib,
         "project_path": str(repo), "static_test_modules": len(module_counts),
         "ast_test_definitions": ast_test_functions,
         "ast_test_item_estimate": sum(module_counts.values()),
@@ -997,11 +1087,24 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
         phase, metadata = _isolated_pytest(
             args, temp_root=temp_root, base_env=base_env, launcher=launcher,
             python=python, repo=repo, project_id=pid, run_id=collect_run_id,
-            artifact_dir=project_dir, mode="collect-only", timeout=30 * 60,
+            artifact_dir=project_dir, mode="collect-only", timeout=args.phase_timeout,
         )
         result["collection_runs"].append({"run": phase, "metadata": metadata})
         if not phase.get("isolation_preflight", {}).get("passed", False):
             result.update(status="blocked_isolation_controls_failed")
+            return result
+        classification = _execution_termination_classification(phase)
+        if classification in {"oom_confirmed_project_memory_limit", "oom_suspected"}:
+            result.update(
+                status="project_oom_terminated",
+                incomplete_execution={
+                    "phase": f"collect-{index}",
+                    "returncode": phase.get("returncode"),
+                    "timed_out": phase.get("timed_out", False),
+                    "classification": classification,
+                    "project_memory_max_gib": args.project_memory_max_gib,
+                },
+            )
             return result
     first_ids = result["collection_runs"][0]["metadata"].get("test_ids", [])
     second_ids = result["collection_runs"][1]["metadata"].get("test_ids", [])
@@ -1062,12 +1165,24 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
     plan, plan_meta = _isolated_pytest(
         args, temp_root=temp_root, base_env=base_env, launcher=launcher,
         python=python, repo=repo, project_id=pid, run_id=run_id("setup-plan"),
-        artifact_dir=project_dir, mode="setup-plan", timeout=30 * 60,
+        artifact_dir=project_dir, mode="setup-plan", timeout=args.phase_timeout,
         deselect=deselected,
     )
     result["setup_plan"] = {"run": plan, "metadata": plan_meta}
     if not plan.get("isolation_preflight", {}).get("passed", False):
         result["status"] = "blocked_isolation_controls_failed"
+        return result
+    classification = _execution_termination_classification(plan)
+    if classification in {"oom_confirmed_project_memory_limit", "oom_suspected"}:
+        result.update(
+            status="project_oom_terminated",
+            incomplete_execution={
+                "phase": "setup-plan", "returncode": plan.get("returncode"),
+                "timed_out": plan.get("timed_out", False),
+                "classification": classification,
+                "project_memory_max_gib": args.project_memory_max_gib,
+            },
+        )
         return result
     result["setup_plan_test_ids"] = plan_meta.get("test_ids", [])
 
@@ -1078,7 +1193,7 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
         setup_only, setup_meta = _isolated_pytest(
             args, temp_root=temp_root, base_env=base_env, launcher=launcher,
             python=python, repo=repo, project_id=pid, run_id=run_id("setup-only"),
-            artifact_dir=project_dir, mode="setup-only", timeout=30 * 60,
+            artifact_dir=project_dir, mode="setup-only", timeout=args.phase_timeout,
             deselect=deselected,
         )
         result["setup_only"] = {"run": setup_only, "metadata": setup_meta}
@@ -1086,7 +1201,18 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
             result["status"] = "blocked_isolation_controls_failed"
             return result
         if not _pytest_execution_completed(setup_only):
-            result["status"] = "setup_only_execution_incomplete"
+            classification = _execution_termination_classification(setup_only)
+            result["status"] = (
+                "project_oom_terminated"
+                if classification in {"oom_confirmed_project_memory_limit", "oom_suspected"}
+                else "setup_only_execution_incomplete"
+            )
+            result["incomplete_execution"] = {
+                "phase": "setup-only", "returncode": setup_only.get("returncode"),
+                "timed_out": setup_only.get("timed_out", False),
+                "classification": classification,
+                "project_memory_max_gib": args.project_memory_max_gib,
+            }
             return result
 
     for index in (1, 2):
@@ -1094,7 +1220,7 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
         execution, metadata = _isolated_pytest(
             args, temp_root=temp_root, base_env=base_env, launcher=launcher,
             python=python, repo=repo, project_id=pid, run_id=execution_run_id,
-            artifact_dir=project_dir, mode="normal", timeout=30 * 60,
+            artifact_dir=project_dir, mode="normal", timeout=args.phase_timeout,
             deselect=deselected,
         )
         result["execution_runs"].append({"run": execution, "metadata": metadata})
@@ -1102,17 +1228,19 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
             result["status"] = "blocked_isolation_controls_failed"
             return result
         if not _pytest_execution_completed(execution):
-            result["status"] = "pytest_execution_incomplete"
+            classification = _execution_termination_classification(execution)
+            result["status"] = (
+                "project_oom_terminated"
+                if classification in {"oom_confirmed_project_memory_limit", "oom_suspected"}
+                else "pytest_execution_incomplete"
+            )
             result["incomplete_execution"] = {
+                "phase": f"normal-{index}",
                 "run_index": index,
                 "returncode": execution.get("returncode"),
                 "timed_out": execution.get("timed_out", False),
-                "classification": (
-                    "timeout" if execution.get("timed_out")
-                    else "terminated_by_signal" if isinstance(execution.get("returncode"), int)
-                    and execution["returncode"] < 0
-                    else "pytest_aborted_or_internal_error"
-                ),
+                "classification": classification,
+                "project_memory_max_gib": args.project_memory_max_gib,
             }
             return result
     if compare:
@@ -1122,7 +1250,7 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
         breaker_run, breaker_meta = _isolated_pytest(
             args, temp_root=temp_root, base_env=base_env, launcher=launcher,
             python=python, repo=repo, project_id=pid, run_id=run_id("normal-k3"),
-            artifact_dir=project_dir, mode="normal", timeout=30 * 60,
+            artifact_dir=project_dir, mode="normal", timeout=args.phase_timeout,
             prior_map=prior_map_path, circuit_breaker_k=3, deselect=deselected,
         )
         result["circuit_breaker_k3"] = {"run": breaker_run, "metadata": breaker_meta}
@@ -1130,7 +1258,18 @@ def _process_pilot_project(args: argparse.Namespace, *, project: dict[str, str],
             result["status"] = "blocked_isolation_controls_failed"
             return result
         if not _pytest_execution_completed(breaker_run):
-            result["status"] = "circuit_breaker_execution_incomplete"
+            classification = _execution_termination_classification(breaker_run)
+            result["status"] = (
+                "project_oom_terminated"
+                if classification in {"oom_confirmed_project_memory_limit", "oom_suspected"}
+                else "circuit_breaker_execution_incomplete"
+            )
+            result["incomplete_execution"] = {
+                "phase": "normal-k3", "returncode": breaker_run.get("returncode"),
+                "timed_out": breaker_run.get("timed_out", False),
+                "classification": classification,
+                "project_memory_max_gib": args.project_memory_max_gib,
+            }
             return result
         full_ids = set(normal_meta.get("test_ids", []))
         aborted_ids = {
@@ -1303,15 +1442,17 @@ def tooling_fingerprint(configuration: dict[str, Any] | None = None) -> str:
     return digest.hexdigest()
 
 
-def main() -> int:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG,
+                        help="JSON de parâmetros; CLI tem precedência sobre ambiente e arquivo")
     parser.add_argument("--sample", type=Path, default=SAMPLE)
     parser.add_argument("--project-id", help="ID de um projeto da amostra; padrão: primeiro")
     parser.add_argument("--pilot", action="store_true",
                         help="executa todos os projetos da amostra (sem esta opção, executa só o primeiro)")
     parser.add_argument("--resume-existing-progress", action="store_true",
-                        help=("reaproveita resultados terminais do progresso existente se o launcher mudou; "
-                              "use somente com a mesma amostra e os mesmos parâmetros"))
+                        help=("reaproveita todos os projetos já registrados ou com checkpoint salvo, "
+                              "independentemente do status; use somente com a mesma amostra e campanha"))
     parser.add_argument("--comparison-projects", type=int, default=6,
                         help="quantidade de projetos iniciais da amostra para comparar setup-only/normal")
     parser.add_argument("--install-smoke-only", action="store_true",
@@ -1344,14 +1485,68 @@ def main() -> int:
                         default=Path("/var/tmp") / f"phase1-python-{os.geteuid()}",
                         help="Destino persistente para Pythons gerenciados pelo uv")
     parser.add_argument("--timeout-per-test", type=int, default=120)
+    parser.add_argument("--phase-timeout", type=int, default=1800)
+    parser.add_argument("--preflight-timeout", type=int, default=2700)
+    parser.add_argument(
+        "--project-memory-max-gib", type=int, default=9,
+        help="limite de RAM cgroup por comando pytest (1–9 GiB; padrão: 9)",
+    )
+    parser.add_argument(
+        "--project-swap-max-gib", type=int, default=3,
+        help="limite de swap cgroup por comando pytest (0–8 GiB; padrão: 3)",
+    )
     parser.add_argument("--collection-min-fraction", type=float, default=0.5,
                         help="limiar mínimo de coleta dinâmica definido no pré-registro v2")
     parser.add_argument("--clone-timeout", type=int, default=600)
+    parser.add_argument("--checkout-timeout", type=int, default=120)
     parser.add_argument("--install-timeout", type=int, default=1200,
                         help="limite por tentativa de dependências; padrão do pré-registro: 20 minutos")
+    parser.add_argument("--freeze-timeout", type=int, default=60)
+    parser.add_argument("--environment-check-timeout", type=int, default=30)
     parser.add_argument("--uv", default="uv", help="executável uv ou caminho absoluto")
     parser.add_argument("--max-repo-bytes", type=int, default=2_000_000_000)
-    args = parser.parse_args()
+    config_parser = argparse.ArgumentParser(add_help=False)
+    config_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    selected_config, _ = config_parser.parse_known_args(argv)
+    try:
+        settings = json.loads(selected_config.config.read_text(encoding="utf-8"))
+        if not isinstance(settings, dict):
+            raise ValueError("configuração deve ser um objeto JSON")
+        allowed = {
+            "sample", "comparison_projects", "python", "python_candidates", "run_uid", "run_gid",
+            "dedicated_user", "artifacts", "uv_cache_dir", "python_install_dir", "timeout_per_test",
+            "phase_timeout", "preflight_timeout", "project_memory_max_gib", "project_swap_max_gib",
+            "collection_min_fraction", "clone_timeout", "checkout_timeout", "install_timeout", "freeze_timeout",
+            "environment_check_timeout", "uv", "max_repo_bytes",
+            "isolation_launcher_json",
+        }
+        unknown = set(settings) - allowed - {"storage_root", "sample_size", "sample_seed"}
+        if unknown:
+            raise ValueError(f"parâmetros desconhecidos: {sorted(unknown)}")
+        storage = Path(os.environ.get("PHASE1_STORAGE_ROOT", settings.pop("storage_root", "/var/tmp")))
+        settings.pop("sample_size", None)
+        settings.pop("sample_seed", None)
+        settings.setdefault("artifacts", str(storage / f"phase1-artifacts-{os.geteuid()}"))
+        settings.setdefault("uv_cache_dir", str(storage / f"phase1-uv-cache-{os.geteuid()}"))
+        settings.setdefault("python_install_dir", str(storage / f"phase1-python-{os.geteuid()}"))
+        for key in allowed:
+            env_name = "PHASE1_CONFIG_" + key.upper()
+            if env_name in os.environ:
+                settings[key] = os.environ[env_name]
+        for action in parser._actions:
+            if action.dest in settings and action.dest in allowed:
+                value = settings[action.dest]
+                if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+                    raise ValueError(f"valor inválido para {action.dest}")
+                settings[action.dest] = action.type(value) if action.type else str(value)
+        parser.set_defaults(**settings)
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, TypeError) as exc:
+        parser.error(f"configuração inválida {selected_config.config}: {exc}")
+    return parser.parse_args(argv)
+
+
+def main() -> int:
+    args = parse_arguments()
 
     if args.run_uid == 0 or os.geteuid() != args.run_uid or os.getegid() != args.run_gid:
         parser.error("execute como o usuário dedicado; UID/GID efetivos devem corresponder aos argumentos e UID não pode ser 0")
@@ -1382,10 +1577,12 @@ def main() -> int:
         executable = Path(launcher[0])
         if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):
             parser.error("o primeiro argumento do launcher deve ser um executável absoluto")
-    if (args.timeout_per_test <= 0 or args.clone_timeout <= 0 or args.install_timeout <= 0
+    if (args.timeout_per_test <= 0 or args.phase_timeout <= 0 or args.preflight_timeout <= 0 or args.clone_timeout <= 0 or args.checkout_timeout <= 0 or args.install_timeout <= 0 or args.freeze_timeout <= 0 or args.environment_check_timeout <= 0
             or args.max_repo_bytes <= 0 or args.comparison_projects < 0
-            or not 0 < args.collection_min_fraction <= 1):
-        parser.error("timeouts e limite do clone devem ser positivos")
+            or not 0 < args.collection_min_fraction <= 1
+            or not 1 <= args.project_memory_max_gib <= 9
+            or not 0 <= args.project_swap_max_gib <= 8):
+        parser.error("timeouts, limite do clone ou limite de memória inválido")
     if args.pilot and args.install_smoke_only:
         parser.error("--pilot e --install-smoke-only são modos distintos")
     if args.resume_existing_progress and not args.pilot:
@@ -1452,7 +1649,7 @@ def main() -> int:
             "created_at_epoch": int(time.time()),
         }
         sample_bytes = args.sample.resolve().read_bytes()
-        record["tooling_fingerprint"] = tooling_fingerprint({
+        run_configuration = {
             "sample_sha256": __import__("hashlib").sha256(sample_bytes).hexdigest(),
             "python_candidates": python_candidates,
             "collection_min_fraction": args.collection_min_fraction,
@@ -1460,7 +1657,31 @@ def main() -> int:
             "comparison_project_ids": comparison_record["project_ids"],
             "isolation_launcher": launcher,
             "timeout_per_test": args.timeout_per_test,
-        })
+            "project_memory_max_gib": args.project_memory_max_gib,
+            "project_swap_max_gib": args.project_swap_max_gib,
+            "phase_timeout": args.phase_timeout,
+            "preflight_timeout": args.preflight_timeout,
+            "clone_timeout": args.clone_timeout,
+            "checkout_timeout": args.checkout_timeout,
+            "install_timeout": args.install_timeout,
+            "freeze_timeout": args.freeze_timeout,
+            "environment_check_timeout": args.environment_check_timeout,
+            "install_memory_limit_kind": "rlimit_as_per_process",
+            "max_repo_bytes": args.max_repo_bytes,
+            "python": os.path.abspath(args.python),
+            "uv": os.path.abspath(uv),
+            "dedicated_user": args.dedicated_user,
+            "run_uid": args.run_uid,
+            "run_gid": args.run_gid,
+        }
+        record["run_configuration"] = run_configuration
+        record["tooling_fingerprint"] = tooling_fingerprint(run_configuration)
+        try:
+            git_head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                      capture_output=True, text=True, timeout=10, check=False)
+            record["tooling_git_commit"] = git_head.stdout.strip() if git_head.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired):
+            record["tooling_git_commit"] = None
         prior_progress = _read_json(artifacts / "pilot_progress.json") if args.pilot else {}
         prior_rows = prior_progress.get("projects", [])
         sample_prefix_matches = (
@@ -1488,6 +1709,10 @@ def main() -> int:
             if isinstance(row, dict) and row.get("project_id")
         } if can_resume_progress else {}
         if can_resume_progress:
+            record["provenance_override"] = bool(
+                prior_progress.get("provenance_override") or
+                (args.resume_existing_progress and not prior_fingerprint_matches)
+            )
             record["resumed_from_progress"] = {
                 "path": str(artifacts / "pilot_progress.json"),
                 "prior_tooling_fingerprint": prior_progress.get("tooling_fingerprint"),
@@ -1496,6 +1721,11 @@ def main() -> int:
                     args.resume_existing_progress and not prior_fingerprint_matches
                 ),
             }
+            if args.resume_existing_progress:
+                # Keep the saved prefix intact while walking past it. This makes
+                # resume continue at the first project without a checkpoint,
+                # rather than rewriting progress one skipped project at a time.
+                record["projects"] = [dict(row) for row in prior_rows]
 
         def persist_progress() -> None:
             record["status"] = "pilot_in_progress"
@@ -1526,6 +1756,11 @@ def main() -> int:
                 uv_cache_root = args.uv_cache_dir.resolve()
                 project_dir = project_root / "results"
                 prior_row = prior_rows_by_id.get(pid, {})
+                if (args.resume_existing_progress
+                        and prior_row.get("commit_sha") == sha):
+                    # The prior manifest has already been copied into the new
+                    # record above; do not rerun or rewrite this checkpoint.
+                    continue
                 if (prior_row.get("commit_sha") == sha
                         and prior_row.get("status") in TERMINAL_PILOT_STATUSES):
                     resumed_row = dict(prior_row)
@@ -1539,8 +1774,13 @@ def main() -> int:
                     continue
                 saved_project = _read_project_checkpoint(project_dir)
                 if (saved_project.get("status") in TERMINAL_PILOT_STATUSES
-                        and saved_project.get("commit_sha") == sha
-                        and saved_project.get("tooling_fingerprint") == record["tooling_fingerprint"]):
+                        or args.resume_existing_progress) and (
+                        saved_project.get("commit_sha") == sha
+                        and (saved_project.get("tooling_fingerprint") == record["tooling_fingerprint"]
+                             or args.resume_existing_progress)):
+                    if saved_project.get("tooling_fingerprint") != record["tooling_fingerprint"]:
+                        saved_project["provenance_override"] = True
+                        record["provenance_override"] = True
                     saved_project["resumed_from_checkpoint"] = True
                     record["projects"].append(saved_project)
                     persist_progress()
@@ -1587,7 +1827,7 @@ def main() -> int:
                     "status": "reused_existing_checkout",
                 }
             checkout = run(["git", "checkout", "--quiet", "--detach", sha],
-                           cwd=repo, env=env, timeout=120)
+                           cwd=repo, env=env, timeout=args.checkout_timeout)
             project_record["checkout"] = checkout
             if checkout["returncode"] != 0:
                 project_record["status"] = "checkout_failed"
@@ -1636,7 +1876,7 @@ def main() -> int:
             candidate_attempts: list[dict[str, Any]] = list(skipped_candidates)
             if ready_python.is_file():
                 check = run([str(ready_python), "-c", "import pytest; print(pytest.__version__)"],
-                            cwd=repo, env=env, timeout=30)
+                            cwd=repo, env=env, timeout=args.environment_check_timeout)
                 installation = {
                     "ready": check["returncode"] == 0,
                     "status": "reused" if check["returncode"] == 0 else "stale_ready_environment",
@@ -1680,6 +1920,9 @@ def main() -> int:
                         uv=uv,
                         base_env=env,
                         timeout=args.install_timeout,
+                        memory_limit_gib=args.project_memory_max_gib,
+                        freeze_timeout=args.freeze_timeout,
+                        environment_check_timeout=args.environment_check_timeout,
                         cache_root=(args.uv_cache_dir.resolve()
                                     if args.install_smoke_only else uv_cache_root),
                     )
