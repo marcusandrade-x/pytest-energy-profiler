@@ -72,8 +72,12 @@ O arquivo de `sudoers` pressupõe a conta chamada `phase1runner`. A regra permit
 somente executar `/usr/local/sbin/phase1-netns-root`; não conceda `sudo`
 genérico. O helper valida UID/GID em tempo de execução, cria namespaces de rede
 e PID, ativa loopback e remove os grupos suplementares antes de iniciar o
-processo de teste. Mantenha o helper instalado como root e não gravável pelo
-usuário de estudo.
+processo de teste. Cada comando pytest fica numa unit systemd transitória com
+teto padrão de 9 GiB de RAM e 3 GiB de swap (configuráveis na CLI), início da
+pressão em 8 GiB e encerramento do grupo ao ocorrer OOM; o supervisor fica fora
+do limite. Se não for possível configurar o cgroup, o helper falha sem executar
+o teste. Mantenha
+o helper instalado como root e não gravável pelo usuário de estudo.
 
 ## 4. Validar antes de executar projetos
 

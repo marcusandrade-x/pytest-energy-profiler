@@ -20,7 +20,7 @@ registra o SHA de cada repositório, então não é possível atribuir ou quanti
 essa parcela da diferença. As contagens também vêm de implementações distintas
 do minerador.
 
-**Correção metodológica:** a mineração original em `scripts/analyzer.py` também
+**Correção metodológica:** a mineração original, hoje em `scripts/static_inventory.py`, também
 usa AST para contar funções decoradas como fixtures; portanto, a diferença não
 deve ser explicada como “regex antigo versus AST novo”. O minerador original usa
 uma heurística pelo nome do decorator, enquanto o catálogo atual resolve aliases

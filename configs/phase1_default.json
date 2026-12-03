@@ -1,0 +1,21 @@
+{
+  "comparison_projects": 6,
+  "sample_size": 30,
+  "sample_seed": 42,
+  "python_candidates": "3.13,3.12,3.11",
+  "dedicated_user": "phase1runner",
+  "storage_root": "/var/tmp",
+  "timeout_per_test": 120,
+  "phase_timeout": 1800,
+  "preflight_timeout": 2700,
+  "project_memory_max_gib": 9,
+  "project_swap_max_gib": 3,
+  "collection_min_fraction": 0.5,
+  "clone_timeout": 600,
+  "checkout_timeout": 120,
+  "install_timeout": 1200,
+  "freeze_timeout": 60,
+  "environment_check_timeout": 30,
+  "uv": "uv",
+  "max_repo_bytes": 2000000000
+}

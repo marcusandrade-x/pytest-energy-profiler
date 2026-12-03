@@ -1,5 +1,8 @@
 # Fase 1 — viabilidade e piloto
 
+Para o estado das campanhas concluídas, os critérios aplicados e as pendências
+de medição, consulte [fluxo e organização da pesquisa](../docs/RESEARCH_WORKFLOW.md).
+
 Este diretório reúne o protocolo, os dados estáticos revisados e os recursos de
 execução isolada da Fase 1. Os scripts executáveis ficam em `scripts/`; seus
 resultados de execução ficam fora desta árvore, em `workspace/` ou no caminho

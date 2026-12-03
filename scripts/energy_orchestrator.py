@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Orquestrador de medição de energia de suítes pytest (clone -> venv -> baseline -> profiler).
 
-Lê o CSV do minerador (`input_data/mined_projects.csv` por padrão), pega os candidatos elegíveis
+Lê o inventário por projeto (`input_data/dynamic_inventory.csv` por padrão), pega os candidatos elegíveis
 (`motivo_exclusao` vazio) e, para cada um, automatiza:
 
     clone (commit fixado) -> venv + instalação -> baseline -> N medições com o profiler
@@ -45,8 +45,8 @@ apenas ficam fora dos *_all.csv (use --incluir-inelegiveis para incluí-las).
 
 Reprodutibilidade
 -----------------
-* O commit é fixado: coluna `commit_sha` do minerador (--coluna-commit) ou, na
-  falta dela, o HEAD do primeiro clone; reclones posteriores usam o mesmo commit.
+* O commit é fixado: coluna `commit_sha` do CSV/proveniência (--coluna-commit)
+  ou, na falta dela, o HEAD do primeiro clone; reclones posteriores usam o mesmo commit.
 * Na primeira instalação as versões resolvidas são congeladas em `constraints.txt`;
   reinstalações (retry, limpeza de lote) respeitam esse arquivo.
 * O baseline roda pelo MESMO lançador do profiler (`--energy-outcomes-only`):
@@ -80,7 +80,7 @@ Comandos
 
 Exemplo
 -------
-    python energy_orchestrator.py rodar --resultados input_data/mined_projects.csv \\
+    python energy_orchestrator.py rodar --resultados input_data/dynamic_inventory.csv \\
         --lote 20 --jobs 3 --reps 3 --pais BRA
 """
 
@@ -93,6 +93,7 @@ import gzip
 import hashlib
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -152,6 +153,7 @@ MANIFEST_FIELDS = [
     "loc_producao", "loc_projeto_total", "arquivos_tests", "arquivos_producao",
 ]
 OK_REP_STATUSES = ("ok", "ok_with_warnings")
+PHASE1_ALIGNMENT_POLICY_VERSION = 3
 MAX_REP_ATTEMPTS = 2
 OUTCOMES_NAME = "fixture_energy_test_outcomes.csv"
 
@@ -247,6 +249,13 @@ class CmdResult:
     returncode: int
     seconds: float
     timed_out: bool
+    cgroup_oom: bool = False
+
+
+def oom_suspected(result: CmdResult) -> bool:
+    """SIGKILL often means OOM on Linux; journal correlation is needed to confirm it."""
+
+    return not result.timed_out and result.returncode in (-signal.SIGKILL, 128 + signal.SIGKILL)
 
 
 def _kill_group(proc: subprocess.Popen) -> None:
@@ -269,13 +278,15 @@ def _kill_group(proc: subprocess.Popen) -> None:
 
 
 def run_cmd(
-    cmd: list[str], *, cwd: Path, env: dict[str, str], log_path: Path, timeout: float
+    cmd: list[str], *, cwd: Path, env: dict[str, str], log_path: Path, timeout: float,
+    isolated: bool = False,
 ) -> CmdResult:
     """Roda um comando em novo grupo de processos, com timeout que mata o grupo inteiro."""
 
     log_path.parent.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
     with log_path.open("ab") as handle:
+        log_start = handle.tell()
         handle.write(f"\n$ {shlex.join(cmd)}\n".encode())
         handle.flush()
         try:
@@ -296,7 +307,84 @@ def run_cmd(
         except BaseException:
             _kill_group(proc)
             raise
-    return CmdResult(returncode, time.monotonic() - start, timed_out)
+    cgroup_oom = False
+    if isolated and returncode != 0:
+        with log_path.open("rb") as handle:
+            handle.seek(max(log_start, log_path.stat().st_size - 8192))
+            tail = handle.read()
+        cgroup_oom = bool(re.search(rb"(?m)^PHASE1_CGROUP_OOM=1 unit=phase1-project-", tail))
+        if returncode == 124 and re.search(rb"(?m)^PHASE1_CGROUP_TIMEOUT=1 unit=phase1-project-", tail):
+            timed_out = True
+    return CmdResult(returncode, time.monotonic() - start, timed_out, cgroup_oom)
+
+
+def run_test_command(cfg, cmd, *, cwd, env, log_path, timeout):
+    launcher = getattr(cfg, "isolation_launcher", None)
+    if launcher is None:
+        return run_cmd(cmd, cwd=cwd, env=env, log_path=log_path, timeout=timeout)
+    budget = min(7200, max(11, math.ceil(timeout)))
+    env = {**env, "PHASE1_RUN_UID": str(os.geteuid()), "PHASE1_RUN_GID": str(os.getegid()),
+           "PHASE1_MEMORY_MAX_GIB": str(cfg.project_memory_max_gib),
+           "PHASE1_MEMORY_SWAP_MAX_GIB": str(cfg.project_swap_max_gib),
+           "PHASE1_COMMAND_TIMEOUT_SECONDS": str(budget)}
+    # The service's own deadline expires before the Python watchdog.
+    return run_cmd([str(launcher), "--", *cmd], cwd=cwd, env=env, log_path=log_path,
+                   timeout=budget + 5, isolated=True)
+
+
+ISOLATION_PROBE = """
+import os, socket, sys
+from pathlib import Path
+assert os.geteuid() == int(sys.argv[1]) and os.getegid() == int(sys.argv[2])
+assert not os.getgroups(), os.getgroups()
+for name, host in zip(("net", "pid"), sys.argv[3:5]):
+    assert os.readlink("/proc/self/ns/" + name) != host, name
+assert {name for _, name in socket.if_nameindex()} == {"lo"}
+with socket.socket() as server:
+    server.bind(("127.0.0.1", 0))
+group = next(line[3:] for line in Path("/proc/self/cgroup").read_text().splitlines()
+             if line.startswith("0::"))
+assert Path(group).name.startswith("phase1-project-"), group
+root = Path("/sys/fs/cgroup") / group.lstrip("/")
+for name, gib in zip(("memory.max", "memory.swap.max"), sys.argv[5:7]):
+    assert (root / name).read_text().strip() == str(int(gib) * 1024**3), name
+print("energy_isolation_ok")
+"""
+
+
+def preflight_isolation(cfg: argparse.Namespace) -> dict:
+    import pwd
+
+    try:
+        account = pwd.getpwnam("phase1runner")
+    except KeyError:
+        raise SystemExit("Isolamento exige a conta phase1runner.") from None
+    if os.geteuid() != account.pw_uid or os.getegid() != account.pw_gid:
+        raise SystemExit("Execute o orquestrador como phase1runner para usar o isolamento.")
+    cfg.isolation_launcher = cfg.isolation_launcher.resolve()
+    if not os.access(cfg.isolation_launcher, os.X_OK):
+        raise SystemExit(f"Launcher sem permissão de execução: {cfg.isolation_launcher}")
+    log_path = cfg.workspace / "isolation_preflight.log"
+    log_path.unlink(missing_ok=True)
+    command = [sys.executable, "-I", "-c", ISOLATION_PROBE, str(account.pw_uid), str(account.pw_gid),
+               os.readlink("/proc/self/ns/net"), os.readlink("/proc/self/ns/pid"),
+               str(cfg.project_memory_max_gib), str(cfg.project_swap_max_gib)]
+    result = run_test_command(cfg, command, cwd=cfg.workspace, env=build_env(cfg),
+                              log_path=log_path, timeout=30)
+    if result.returncode != 0 or "energy_isolation_ok" not in tail_log(log_path).splitlines():
+        raise SystemExit(f"Preflight de isolamento reprovado: {log_path}")
+    deadline = run_test_command(cfg, ["/usr/bin/sleep", "30"], cwd=cfg.workspace,
+                                env=build_env(cfg), log_path=log_path, timeout=11)
+    if deadline.returncode != 124 or not deadline.timed_out:
+        raise SystemExit(f"Preflight do timeout do systemd reprovado: {log_path}")
+    return {
+        "launcher_sha256": hashlib.sha256(cfg.isolation_launcher.read_bytes()).hexdigest(),
+        "helper_sha256": hashlib.sha256(Path("/usr/local/sbin/phase1-netns-root").read_bytes()).hexdigest(),
+        "memory_max_gib": cfg.project_memory_max_gib,
+        "swap_max_gib": cfg.project_swap_max_gib,
+        "uid": account.pw_uid,
+        "gid": account.pw_gid,
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -467,10 +555,40 @@ def reset_failed(st: dict[str, Any]) -> dict[str, Any]:
 
 def create_manifest(cfg: argparse.Namespace) -> list[dict[str, str]]:
     if not cfg.resultados.exists():
-        raise SystemExit(f"CSV do minerador não encontrado: {cfg.resultados}")
+        raise SystemExit(f"CSV de projetos não encontrado: {cfg.resultados}")
 
     with cfg.resultados.open(encoding="utf-8") as handle:
         rows = [r for r in csv.DictReader(handle) if not (r.get("motivo_exclusao") or "").strip()]
+
+    # mined_projects_v2 keeps the legacy project schema; its commit lives in a
+    # provenance sidecar and must be joined before cloning to preserve the exact
+    # source snapshot analyzed by Analyzer V2.
+    provenance_path = getattr(cfg, "provenance", None)
+    is_v2_source = cfg.resultados.name in {"mined_projects_v2.csv", "dynamic_inventory.csv"}
+    if provenance_path is None and is_v2_source:
+        provenance_path = cfg.resultados.with_name(cfg.resultados.stem + "_provenance.csv")
+    if is_v2_source and (not provenance_path or not provenance_path.is_file()):
+        raise SystemExit(
+            "inventário dinâmico exige o CSV de proveniência para fixar o commit analisado"
+        )
+    if provenance_path and provenance_path.is_file():
+        with provenance_path.open(encoding="utf-8", newline="") as handle:
+            commits = {
+                row.get("url", "").strip(): row.get("commit_sha", "").strip()
+                for row in csv.DictReader(handle)
+                if row.get("url") and row.get("commit_sha")
+            }
+        for row in rows:
+            if not (row.get(cfg.coluna_commit) or "").strip():
+                row[cfg.coluna_commit] = commits.get(row.get("url", "").strip(), "")
+    if is_v2_source:
+        missing_commits = [row.get("project_name") or row.get("url", "?") for row in rows
+                           if not (row.get(cfg.coluna_commit) or "").strip()]
+        if missing_commits:
+            examples = ", ".join(missing_commits[:10])
+            raise SystemExit(
+                "inventário dinâmico sem commit SHA na proveniência para: " + examples
+            )
 
     def num(row: dict[str, str], key: str) -> float:
         return safe_float(row.get(key), 0.0)
@@ -505,11 +623,134 @@ def create_manifest(cfg: argparse.Namespace) -> list[dict[str, str]]:
         fields.append(cfg.coluna_commit)  # commit usado pelo minerador: o clone o reproduz
     elif rows and cfg.coluna_commit not in rows[0]:
         log.warning(
-            "O CSV do minerador não tem a coluna '%s': o commit será fixado no primeiro clone "
+            "O CSV/proveniência não tem a coluna '%s': o commit será fixado no primeiro clone "
             "e pode diferir do commit em que testes/fixtures/LOC foram contados.", cfg.coluna_commit)
     write_csv_atomic(cfg.workspace / "manifest.csv", fields, unique)
     log.info("Manifesto criado: %d projetos elegíveis selecionados (de %d elegíveis).", len(unique), len(rows))
     return unique
+
+
+def configure_phase1_link(cfg: argparse.Namespace, projects: list[Proj]) -> None:
+    """Validate the Phase 1 selection and freeze the link for this workspace."""
+    try:
+        from validate_phase1_energy_inputs import read_csv, sha256, url_key, validate
+    except ModuleNotFoundError:
+        from scripts.validate_phase1_energy_inputs import read_csv, sha256, url_key, validate
+    audit = cfg.phase1_audit.resolve()
+    archive = cfg.phase1_archive.resolve()
+    report = validate(archive, audit, cfg.resultados)
+    if report["status"] != "passed":
+        raise SystemExit(f"Entradas da Fase 1 inconsistentes: {report['errors'][:5]}")
+    rows = {url_key(row.get("url", "")): row for row in read_csv(audit) if row.get("eligible") == "True"}
+    for project in projects:
+        row = rows.get(url_key(project.row.get("url", "")))
+        if not row or row.get("commit_sha") != project.row.get(cfg.coluna_commit):
+            raise SystemExit(f"Manifesto existente diverge da Fase 1: {project.id}")
+        for info in (project.load().get("reps") or {}).values():
+            if info.get("status") in OK_REP_STATUSES and info.get("phase1_policy_version") != PHASE1_ALIGNMENT_POLICY_VERSION:
+                raise SystemExit(f"Workspace contém repetição anterior sem política de correspondência: {project.id}; use um workspace novo.")
+    filters = ("limite", "projeto", "min_tests", "max_tests", "min_loc", "max_loc")
+    if not any(getattr(cfg, name, None) for name in filters):
+        expected = {url_key(row.get("url", "")) for row in read_csv(cfg.resultados)}
+        actual = {url_key(project.row.get("url", "")) for project in projects}
+        if expected != actual or len(projects) != len(expected):
+            raise SystemExit("Manifesto existente não corresponde à seleção completa da Fase 1; use um workspace novo.")
+    link = {
+        "schema_version": 1, "alignment_policy_version": PHASE1_ALIGNMENT_POLICY_VERSION,
+        "audit_sha256": sha256(audit),
+        "candidates_sha256": sha256(cfg.resultados), "archive_root": str(archive),
+        "archive_manifest_sha256": sha256(archive / "archive_manifest.json"),
+    }
+    link_path = cfg.workspace / "phase1_link.json"
+    if link_path.exists():
+        existing = json.loads(link_path.read_text(encoding="utf-8"))
+        if existing != link:
+            raise SystemExit("A ligação da Fase 1 neste workspace é diferente; use um workspace novo.")
+    else:
+        write_json_atomic(link_path, link)
+    cfg.phase1_rows = rows
+
+
+def audit_phase1_measurement(p: Proj, cfg: argparse.Namespace, rundir: Path) -> dict[str, Any]:
+    """Produce evidence of correspondence without changing the quality rule."""
+    try:
+        from validate_phase1_energy_inputs import url_key
+        from phase1_measurement_audit import main as run_audit
+    except ModuleNotFoundError:
+        from scripts.validate_phase1_energy_inputs import url_key
+        from scripts.phase1_measurement_audit import main as run_audit
+    row = cfg.phase1_rows[url_key(p.row["url"])]
+    results = cfg.phase1_archive.resolve() / row["phase1_artifacts"] / "pilot" / row["project_id"] / row["commit_sha"] / "results"
+    normal = sorted(results.glob("python-*-normal-1.json"))
+    if len(normal) != 1:
+        raise ValueError(f"esperado um normal-1; encontrados {len(normal)}")
+    output = rundir / "phase1_comparison.json"
+    run_audit([
+        "--phase1-result", str(results / "project_result.json"),
+        "--phase1-normal", str(normal[0]),
+        "--energy-raw", str(rundir / "fixture_energy.csv.gz"),
+        "--energy-outcomes", str(rundir / OUTCOMES_NAME),
+        "--measurement-status", str(p.status_path), "--output", str(output),
+    ])
+    data = json.loads(output.read_text(encoding="utf-8"))
+    fixtures, tests = data["fixtures"], data["tests"]
+    allowed_ids = {item["energy_fixture_ids"][0] for item in fixtures["matched"]
+                   if item.get("measurement_statuses") == ["ok"] and len(item["energy_fixture_ids"]) == 1}
+    source = rundir / "fixture_energy_rq2_fixtures.csv"
+    target = rundir / "phase1_matched_fixtures.csv"
+    with source.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames or "fixture_definition_id" not in reader.fieldnames:
+            raise ValueError("resumo de fixtures sem fixture_definition_id")
+        selected = [row for row in reader if row.get("fixture_definition_id") in allowed_ids]
+        write_csv_atomic(target, reader.fieldnames, selected)
+    selected_ids = {row["fixture_definition_id"] for row in selected}
+    return {
+        "report": str(output), "usable_in_phase1": fixtures["usable_in_phase1"],
+        "matched": len(fixtures["matched"]),
+        "matched_with_ok_row": sum(bool(item.get("has_ok_row")) for item in fixtures["matched"]),
+        "missing": len(fixtures["missing_energy_rows"]),
+        "ambiguous": len(fixtures["ambiguous"]),
+        "missing_definition": len(fixtures["missing_phase1_definition"]),
+        "tests_missing": len(tests["missing_in_measurement"]),
+        "tests_additional": len(tests["additional_in_measurement"]),
+        "matched_missing_summary": len(allowed_ids - selected_ids),
+        "matched_summary_count": len(selected_ids),
+        "matched_non_ok": sum(item.get("measurement_statuses") != ["ok"] for item in fixtures["matched"]),
+        "additional_definitions": len(fixtures["additional_energy_definitions"]),
+        "matched_summary": str(target),
+    }
+
+
+def apply_phase1_alignment_policy(info: dict[str, Any]) -> None:
+    """Preserve matched fixtures; distinguish partial and aggregate comparisons."""
+    alignment = info.get("phase1_alignment") or {}
+    fields = ("missing", "ambiguous", "missing_definition", "tests_missing",
+              "tests_additional", "matched_missing_summary", "additional_definitions")
+    problems = []
+    if info.get("phase1_alignment_status") != "available":
+        problems.append("phase1_comparison_unavailable")
+    else:
+        problems.extend(f"phase1_{field}:{alignment[field]}" for field in fields
+                        if alignment.get(field, 0))
+        if alignment.get("matched_non_ok"):
+            problems.append(f"phase1_matched_non_ok:{alignment['matched_non_ok']}")
+        if not alignment.get("usable_in_phase1") or not alignment.get("matched_summary_count"):
+            problems.append("phase1_no_matched_ok_fixture")
+    unavailable = info.get("phase1_alignment_status") != "available"
+    no_usable = not alignment.get("matched_summary_count")
+    info["phase1_policy_version"] = PHASE1_ALIGNMENT_POLICY_VERSION
+    info["phase1_policy_status"] = "review" if unavailable or no_usable else "partial" if problems else "matched"
+    info["phase1_aggregate_eligible"] = bool(info.get("analysis_eligible") and not problems)
+    if unavailable or no_usable:
+        info["analysis_eligible"] = False
+        info["measurement_quality"] = "unusable"
+        info.setdefault("quality_reasons", []).extend(problems)
+        info["retriable"] = False
+    elif problems:
+        info.setdefault("quality_flags", []).extend(problems)
+        if info.get("measurement_quality") == "good":
+            info["measurement_quality"] = "degraded"
 
 
 def load_projects(cfg: argparse.Namespace) -> list[Proj]:
@@ -803,7 +1044,8 @@ def stage_install(p: Proj, st: dict[str, Any], cfg: argparse.Namespace, ov: dict
     res = run_cmd(installer.create_venv_cmd(p, python), cwd=p.dir, env=build_env(cfg, p),
                   log_path=log_path, timeout=timeout)
     if res.returncode != 0:
-        exclude(p, st, "install", "venv_failed", tail_log(log_path))
+        category = "oom_suspected" if oom_suspected(res) else "venv_failed"
+        exclude(p, st, "install", category, tail_log(log_path))
         return False
 
     venv_env = build_env(cfg, p, venv=True, extra=ov.get("env"))
@@ -828,20 +1070,25 @@ def stage_install(p: Proj, st: dict[str, Any], cfg: argparse.Namespace, ov: dict
     for label, args, fallback in steps:
         res = run_cmd(installer.install_cmd(p, [*args, *constraint_args]), cwd=p.repo, env=venv_env,
                       log_path=log_path, timeout=timeout)
-        if res.returncode != 0 and fallback is not None:
+        if res.returncode != 0 and fallback is not None and not oom_suspected(res):
             log.info("[%s] %s falhou; tentando alternativa sem extras.", p.id, label)
             res = run_cmd(installer.install_cmd(p, [*fallback, *constraint_args]), cwd=p.repo, env=venv_env,
                           log_path=log_path, timeout=timeout)
         executed.append(label)
         if res.returncode != 0:
-            category = "profiler_deps_failed" if label == "profiler_deps" else "install_failed"
+            category = (
+                "oom_suspected" if oom_suspected(res)
+                else "profiler_deps_failed" if label == "profiler_deps"
+                else "install_failed"
+            )
             exclude(p, st, "install", category, f"passo '{label}': " + tail_log(log_path))
             return False
     for cmd in custom_cmds:
         res = run_cmd(cmd, cwd=p.repo, env=venv_env, log_path=log_path, timeout=timeout)
         executed.append("custom:" + (cmd[0] if cmd else "?"))
         if res.returncode != 0:
-            exclude(p, st, "install", "install_failed", "comando customizado: " + tail_log(log_path))
+            category = "oom_suspected" if oom_suspected(res) else "install_failed"
+            exclude(p, st, "install", category, "comando customizado: " + tail_log(log_path))
             return False
 
     probe = subprocess.run([str(p.py), "-c", PROBE_CODE], capture_output=True, text=True, env=venv_env, timeout=120)
@@ -965,14 +1212,19 @@ def stage_baseline(p: Proj, st: dict[str, Any], cfg: argparse.Namespace, ov: dic
         *common_pytest_args(st, cfg, ov),
     ]
     env = build_env(cfg, p, venv=True, pythonpath_repo=True, extra=ov.get("env"))
-    res = run_cmd(cmd, cwd=p.repo, env=env, log_path=log_path, timeout=cfg.timeout_baseline_min * 60)
+    res = run_test_command(cfg, cmd, cwd=p.repo, env=env, log_path=log_path,
+                           timeout=cfg.timeout_baseline_min * 60)
 
     info: dict[str, Any] = {"exit_code": res.returncode, "seconds": round(res.seconds, 1)}
     category: Optional[str] = None
     message = ""
     counts = parse_junit(junit)
     outcomes = read_outcomes(outcomes_path)
-    if res.timed_out:
+    if res.cgroup_oom:
+        category, message = "project_oom_terminated", "limite de memória do cgroup atingido"
+    elif oom_suspected(res):
+        category, message = "oom_suspected", "processo de baseline terminou por SIGKILL; conferir journal do kernel"
+    elif res.timed_out:
         category, message = "baseline_timeout", f"excedeu {cfg.timeout_baseline_min:g} min"
     elif res.returncode in (2, 3, 4):
         category = "baseline_interrupted"  # erro de coleta/uso: nenhum teste chegou a rodar
@@ -982,9 +1234,11 @@ def stage_baseline(p: Proj, st: dict[str, Any], cfg: argparse.Namespace, ov: dic
         info.update(counts)
         tests = counts["tests"]
         bad = counts["failures"] + counts["errors"]
-        miner_tests = safe_float(p.row.get("num_tests"))
-        if miner_tests > 0:  # contagem estática do minerador vs. coletada pelo pytest
-            info["collected_over_static_tests"] = round(tests / miner_tests, 3)
+        input_tests = safe_float(p.row.get("num_tests"))
+        if input_tests > 0:
+            # With mined_projects_v2 this compares two dynamic collections;
+            # with the legacy CSV the denominator remains the AST metric.
+            info["baseline_over_input_num_tests"] = round(tests / input_tests, 3)
         if res.returncode == 5 or tests == 0:
             category = "baseline_no_tests"
         elif tests < cfg.min_tests_baseline:
@@ -1056,8 +1310,16 @@ def prepare_many(projects: list[Proj], cfg: argparse.Namespace, overrides: dict,
     todo = [p for p in projects if p.load()["final"] not in skip]
     if not todo:
         return
-    log.info("Preparando %d projeto(s) com %d worker(s)...", len(todo), cfg.jobs)
-    with ThreadPoolExecutor(max_workers=max(1, cfg.jobs)) as pool:
+    requested = max(1, cfg.jobs)
+    cap = max(1, cfg.max_concurrent_preparations)
+    workers = min(requested, cap, len(todo))
+    if workers < requested:
+        log.warning(
+            "Preparação limitada a %d worker(s) (solicitados=%d, limite_de_segurança=%d).",
+            workers, requested, cap,
+        )
+    log.info("Preparando %d projeto(s) com %d worker(s)...", len(todo), workers)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         list(pool.map(lambda proj: prepare_project(proj, cfg, overrides, installer), todo))
 
 
@@ -1188,6 +1450,7 @@ def measure_rep(p: Proj, st: dict[str, Any], rep: int, cfg: argparse.Namespace, 
     labels = [f"project={p.id}", f"rep={rep}", f"commit={(st.get('commit') or '')[:12]}", *cfg.label]
     cmd = [
         str(p.py), str(tools_profiler), "--energy-project-only",
+        "--energy-cpu-load-mode", "on",
         "--energy-country-iso-code", cfg.pais, "--energy-output-dir", str(rundir),
         "--energy-project-name", p.id, "--energy-measure-power-secs", str(cfg.measure_power_secs),
     ]
@@ -1204,7 +1467,7 @@ def measure_rep(p: Proj, st: dict[str, Any], rep: int, cfg: argparse.Namespace, 
     attempt = (st["reps"].get(str(rep)) or {}).get("attempts", 0) + 1
     log.info("[%s] medindo rep %d (tentativa %d, timeout %.0fs, cpu ocupada %s)", p.id, rep, attempt, timeout,
              f"{busy:.0%}" if busy is not None else "?")
-    res = run_cmd(cmd, cwd=p.repo, env=env, log_path=p.logs / f"rep{rep}.log", timeout=timeout)
+    res = run_test_command(cfg, cmd, cwd=p.repo, env=env, log_path=p.logs / f"rep{rep}.log", timeout=timeout)
 
     install = st.get("install") or {}
     meta_path = rundir / "fixture_energy_run_metadata.json"
@@ -1219,6 +1482,15 @@ def measure_rep(p: Proj, st: dict[str, Any], rep: int, cfg: argparse.Namespace, 
     }
     if res.timed_out:
         info.update(status="run_timeout", retriable=False, quality_reasons=["run_timeout"])
+    elif res.cgroup_oom:
+        info.update(status="project_oom_terminated", retriable=False,
+                    quality_reasons=["project_oom_terminated"])
+    elif oom_suspected(res):
+        info.update(
+            status="oom_suspected", retriable=False,
+            quality_reasons=["oom_suspected"],
+            message="processo de medição terminou por SIGKILL; correlacione horário/PID com journal do kernel",
+        )
     elif not meta_path.exists():
         info.update(status="profiler_error", retriable=True, quality_reasons=["profiler_error"],
                     message=tail_log(p.logs / f"rep{rep}.log"))
@@ -1248,6 +1520,16 @@ def measure_rep(p: Proj, st: dict[str, Any], rep: int, cfg: argparse.Namespace, 
 
         info.update(evaluate_quality(meta, outcome_check, run_outcomes is not None,
                                      quiet_timeout, env_changed, cfg))
+        if getattr(cfg, "phase1_rows", None) is not None:
+            try:
+                p.save(st)
+                info["phase1_alignment"] = audit_phase1_measurement(p, cfg, rundir)
+                info["phase1_alignment_status"] = "available"
+            except (OSError, ValueError, KeyError, json.JSONDecodeError, SystemExit) as exc:
+                info["phase1_alignment_status"] = "error"
+                info["phase1_alignment_error"] = str(exc)[:1000]
+                log.warning("[%s] comparação com Fase 1 indisponível: %s", p.id, exc)
+            apply_phase1_alignment_policy(info)
         accounting = meta.get("energy_accounting") or {}
         info["unattributed_share"] = accounting.get("unattributed_share")
         info["cpu_mode"] = (meta.get("tracker") or {}).get("cpu_mode")
@@ -1257,7 +1539,8 @@ def measure_rep(p: Proj, st: dict[str, Any], rep: int, cfg: argparse.Namespace, 
     # Motivos sistemáticos (funcionalidade degradada, configuração, timeout) se repetiriam
     # nas demais repetições: não gasta mais horas de medição neste projeto.
     blocking = [r for r in info.get("quality_reasons") or []
-                if str(r).startswith(("degraded:", "config:")) or r == "run_timeout"]
+                if str(r).startswith(("degraded:", "config:"))
+                or r in {"run_timeout", "oom_suspected", "project_oom_terminated"}]
     if blocking:
         st["measurement_blocked"] = blocking[0]
     st["reps"][str(rep)] = info
@@ -1367,19 +1650,29 @@ RUN_FIELDS = [
     "total_energy_kwh", "total_duration_ms", "setup_energy_kwh", "test_body_energy_kwh",
     "teardown_energy_kwh", "setup_teardown_pct", "profiled_fixture_pct_of_total",
     "global_energy_kwh", "attributed_energy_kwh", "unattributed_share", "cpu_mode",
-    "rows_total", "rows_ok", "fixture_rows", "fixture_share_shorter_than_sampling",
+    "rows_total", "rows_ok", "fixture_rows",
+    "project_fixture_registry_status", "project_fixtures_in_input",
+    "project_fixtures_registered_in_energy_run", "project_fixtures_activated",
+    "project_fixtures_with_ok_energy_rows", "fixture_registry_count_delta",
+    "fixture_measurement_coverage_of_input_pct",
+    "fixture_measurement_coverage_of_energy_inventory_pct",
+    "fixture_measurement_coverage_of_activated_pct",
+    "fixture_share_shorter_than_sampling",
     "fixture_share_zero_energy", "fixture_pearson", "fixture_spearman",
     "test_phase_pearson", "warnings_count", "degraded_features", "config_risk_flags",
     "cpu_model", "cpu_governor", "python_version",
     "pytest_version", "codecarbon_version", "project_git_commit", "freeze_sha1",
-    "profiler_sha1", "message",
+    "profiler_sha1", "phase1_alignment_status", "phase1_policy_status", "phase1_aggregate_eligible", "phase1_usable_fixtures",
+    "phase1_matched_fixtures", "phase1_matched_with_ok_row", "phase1_missing_fixtures",
+    "phase1_ambiguous_fixtures", "phase1_missing_definitions", "phase1_missing_tests",
+    "phase1_additional_tests", "phase1_matched_summary_count", "phase1_matched_non_ok", "phase1_additional_definitions", "phase1_alignment_error", "message",
 ]
 
 STATUS_FIELDS = [
     "project_id", "url", "final", "completeness", "failure_stage", "failure_category",
     "failure_hint", "failure_message", "commit", "commit_source", "num_tests", "num_fixtures",
     "loc_projeto_total", "baseline_tests", "baseline_failures", "baseline_errors",
-    "baseline_skipped", "baseline_seconds", "collected_over_static_tests",
+    "baseline_skipped", "baseline_seconds", "baseline_over_input_num_tests",
     "reps_planned", "reps_ok", "reps_usable", "reps_discarded",
     "python_version", "pytest_version", "codecarbon_version", "freeze_sha1",
 ]
@@ -1427,6 +1720,21 @@ def build_run_row(p: Proj, st: dict[str, Any], rep: int) -> dict[str, Any]:
         "profiler_sha1": info.get("profiler_sha1"), "message": (info.get("message") or "")[:300],
         "project_git_commit": info.get("commit"), "cpu_mode": info.get("cpu_mode"),
         "unattributed_share": info.get("unattributed_share"),
+        "phase1_alignment_status": info.get("phase1_alignment_status", "not_requested"),
+        "phase1_policy_status": info.get("phase1_policy_status", "not_requested"),
+        "phase1_aggregate_eligible": info.get("phase1_aggregate_eligible", ""),
+        "phase1_usable_fixtures": (info.get("phase1_alignment") or {}).get("usable_in_phase1"),
+        "phase1_matched_fixtures": (info.get("phase1_alignment") or {}).get("matched"),
+        "phase1_matched_with_ok_row": (info.get("phase1_alignment") or {}).get("matched_with_ok_row"),
+        "phase1_missing_fixtures": (info.get("phase1_alignment") or {}).get("missing"),
+        "phase1_ambiguous_fixtures": (info.get("phase1_alignment") or {}).get("ambiguous"),
+        "phase1_missing_definitions": (info.get("phase1_alignment") or {}).get("missing_definition"),
+        "phase1_missing_tests": (info.get("phase1_alignment") or {}).get("tests_missing"),
+        "phase1_additional_tests": (info.get("phase1_alignment") or {}).get("tests_additional"),
+        "phase1_matched_summary_count": (info.get("phase1_alignment") or {}).get("matched_summary_count"),
+        "phase1_matched_non_ok": (info.get("phase1_alignment") or {}).get("matched_non_ok"),
+        "phase1_additional_definitions": (info.get("phase1_alignment") or {}).get("additional_definitions"),
+        "phase1_alignment_error": info.get("phase1_alignment_error", ""),
     }
     rundir = p.runs / f"rep{rep}"
     meta_path = rundir / "fixture_energy_run_metadata.json"
@@ -1477,6 +1785,43 @@ def build_run_row(p: Proj, st: dict[str, Any], rep: int) -> dict[str, Any]:
         "python_version": env.get("python_version"),
         "pytest_version": env.get("pytest_version"), "codecarbon_version": env.get("codecarbon_version"),
     })
+    fixture_inventory = meta.get("fixture_inventory") or {}
+    registered = fixture_inventory.get("registered_project_definition_count")
+    activated = fixture_inventory.get("activated_project_definition_count")
+    with_ok_rows = fixture_inventory.get("project_definitions_with_ok_energy_rows")
+    input_fixture_count_raw = p.row.get("num_fixtures")
+    input_fixture_count = (
+        safe_float(input_fixture_count_raw)
+        if str(input_fixture_count_raw or "").strip() else None
+    )
+
+    def coverage_pct(numerator: Any, denominator: Any) -> Any:
+        try:
+            n, d = float(numerator), float(denominator)
+        except (TypeError, ValueError):
+            return ""
+        return round(100.0 * n / d, 3) if d > 0 else ""
+
+    row.update({
+        "project_fixture_registry_status": fixture_inventory.get("registry_status", ""),
+        "project_fixtures_in_input": input_fixture_count_raw,
+        "project_fixtures_registered_in_energy_run": registered,
+        "project_fixtures_activated": activated,
+        "project_fixtures_with_ok_energy_rows": with_ok_rows,
+        "fixture_registry_count_delta": (
+            round(safe_float(registered) - input_fixture_count, 3)
+            if registered is not None and input_fixture_count is not None else ""
+        ),
+        "fixture_measurement_coverage_of_input_pct": coverage_pct(
+            with_ok_rows, input_fixture_count
+        ),
+        "fixture_measurement_coverage_of_energy_inventory_pct": coverage_pct(
+            with_ok_rows, registered
+        ),
+        "fixture_measurement_coverage_of_activated_pct": coverage_pct(
+            with_ok_rows, activated
+        ),
+    })
     return row
 
 
@@ -1499,7 +1844,7 @@ def build_status_row(p: Proj, st: dict[str, Any]) -> dict[str, Any]:
         "baseline_tests": baseline.get("tests"), "baseline_failures": baseline.get("failures"),
         "baseline_errors": baseline.get("errors"), "baseline_skipped": baseline.get("skipped"),
         "baseline_seconds": baseline.get("seconds"),
-        "collected_over_static_tests": baseline.get("collected_over_static_tests"),
+        "baseline_over_input_num_tests": baseline.get("baseline_over_input_num_tests"),
         "reps_planned": st.get("reps_planned"), "reps_ok": ok, "reps_usable": usable,
         "reps_discarded": len(reps) - usable,
         "python_version": install.get("python"), "pytest_version": install.get("pytest"),
@@ -1600,6 +1945,8 @@ def consolidate(projects: list[Proj], cfg: argparse.Namespace) -> None:
 
     status_rows, run_rows = [], []
     sources: dict[str, list[tuple[Path, dict[str, Any]]]] = {"rq1": [], "rq2_fixtures": [], "rq2_scopes": []}
+    review_sources: dict[str, list[tuple[Path, dict[str, Any]]]] = {"rq1": [], "rq2_scopes": []}
+    linked = (cfg.workspace / "phase1_link.json").exists()
     names = {
         "rq1": "fixture_energy_rq1_summary.csv",
         "rq2_fixtures": "fixture_energy_rq2_fixtures.csv",
@@ -1613,15 +1960,22 @@ def consolidate(projects: list[Proj], cfg: argparse.Namespace) -> None:
             info = st["reps"][str(rep)]
             if info["status"] in OK_REP_STATUSES and (rep_usable(info) or include_ineligible):
                 for key, filename in names.items():
-                    sources[key].append((p.runs / f"rep{rep}" / filename,
-                                         {"project_id": p.id, "rep": rep, "analysis_eligible": rep_usable(info)}))
+                    if key == "rq2_fixtures" and linked:
+                        filename = "phase1_matched_fixtures.csv"
+                    extras = {"project_id": p.id, "rep": rep, "analysis_eligible": rep_usable(info),
+                              "phase1_policy_status": info.get("phase1_policy_status", "not_requested"),
+                              "phase1_aggregate_eligible": info.get("phase1_aggregate_eligible", "")}
+                    destination = review_sources[key] if linked and key in review_sources and not info.get("phase1_aggregate_eligible", False) else sources[key]
+                    destination.append((p.runs / f"rep{rep}" / filename, extras))
 
     write_csv_atomic(out / "projects_status.csv", STATUS_FIELDS, status_rows)
     write_csv_atomic(out / "runs.csv", RUN_FIELDS, run_rows)
     sizes = {
-        key: merge_summaries(items, out / f"{key}_all.csv", ["project_id", "rep", "analysis_eligible"])
+        key: merge_summaries(items, out / f"{key}_all.csv", ["project_id", "rep", "analysis_eligible", "phase1_policy_status", "phase1_aggregate_eligible"])
         for key, items in sources.items()
     }
+    for key, items in review_sources.items():
+        merge_summaries(items, out / f"{key}_review.csv", ["project_id", "rep", "analysis_eligible", "phase1_policy_status", "phase1_aggregate_eligible"])
     write_funnel(projects, out)
     log.info("Consolidado em %s: %d projetos, %d execuções, linhas %s", out, len(status_rows), len(run_rows), sizes)
 
@@ -1688,8 +2042,13 @@ def cmd_rodar(cfg, projects, overrides, installer) -> None:
     todo = [p for p in projects if p.load()["final"] not in ("excluded", "measured")]
     if cfg.retentar_falhas:
         todo = [p for p in projects if p.load()["final"] != "measured"]
+    if cfg.max_projects_this_run is not None:
+        todo = todo[:cfg.max_projects_this_run]
     log.info("%d projeto(s) a processar em lotes de %d.", len(todo), cfg.lote)
     for start in range(0, len(todo), cfg.lote):
+        free_gib = shutil.disk_usage(cfg.workspace).free / 1024**3
+        if free_gib < cfg.min_free_gib:
+            raise SystemExit(f"Campanha pausada: {free_gib:.1f} GiB livres, mínimo de {cfg.min_free_gib} GiB. Retome no mesmo workspace.")
         batch = todo[start:start + cfg.lote]
         log.info("=== Lote %d/%d (%d projetos) ===", start // cfg.lote + 1, -(-len(todo) // cfg.lote), len(batch))
         prepare_many(batch, cfg, overrides, installer)
@@ -1703,10 +2062,23 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--workspace", type=Path, default=Path("workspace"))
     common.add_argument("--resultados", type=Path,
-                        default=PROJECT_ROOT / "input_data" / "mined_projects.csv",
-                        help="CSV gerado pelo minerador (usa linhas com motivo_exclusao vazio).")
+                        default=PROJECT_ROOT / "input_data" / "dynamic_inventory.csv",
+                        help="CSV por projeto (usa linhas com motivo_exclusao vazio).")
+    common.add_argument(
+        "--provenance", type=Path,
+        default=None,
+        help="CSV complementar com SHA por projeto (junção por URL; obrigatório para inventário dinâmico).",
+    )
     common.add_argument("--coluna-commit", default="commit_sha",
-                        help="Coluna do CSV do minerador com o SHA analisado (fixa o commit do clone).")
+                        help="Coluna do CSV/proveniência com o SHA analisado (fixa o commit do clone).")
+    common.add_argument("--phase1-audit", type=Path, default=None,
+                        help="Auditoria portátil da Fase 1; exige --phase1-archive.")
+    common.add_argument("--phase1-archive", type=Path, default=None,
+                        help="Raiz do arquivo verificado da Fase 1; exige --phase1-audit.")
+    common.add_argument("--isolation-launcher", type=Path,
+                        help="Caminho para sudo_unshare.sh da Fase 1.")
+    common.add_argument("--project-memory-max-gib", type=int, choices=range(1, 10), default=9)
+    common.add_argument("--project-swap-max-gib", type=int, choices=range(9), default=3)
     common.add_argument("--profiler", type=Path,
                         default=PROJECT_ROOT / "tools" / "fixture_energy_profiler.py")
     common.add_argument("--overrides", type=Path, default=PROJECT_ROOT / "overrides.json",
@@ -1727,7 +2099,12 @@ def build_parser() -> argparse.ArgumentParser:
     sel.add_argument("--refazer-manifesto", action="store_true")
 
     prep = argparse.ArgumentParser(add_help=False)
-    prep.add_argument("--jobs", type=int, default=2, help="Preparações em paralelo.")
+    prep.add_argument("--jobs", type=int, default=2, help="Paralelismo solicitado para preparação.")
+    prep.add_argument(
+        "--max-concurrent-preparations", type=int, default=1,
+        help=("limite de segurança para preparações simultâneas (padrão: 1); "
+              "aumente somente em máquina com memória suficiente"),
+    )
     prep.add_argument("--profiler-requirements", default="pytest codecarbon",
                       help="Pacotes do profiler instalados em cada venv ('' = já provisionado).")
     prep.add_argument("--pytest-args", default="", help="Argumentos extras do pytest para todos (ex.: 'tests/').")
@@ -1778,9 +2155,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_med.add_argument("--limpar", action="store_true", help="Remove repo/venv ao final.")
     p_run = sub.add_parser("rodar", parents=[common, sel, prep, med])
     p_run.add_argument("--lote", type=int, default=20)
+    p_run.add_argument("--max-projects-this-run", type=int,
+                       help="Limita esta execução sem reduzir o manifesto do workspace.")
+    p_run.add_argument("--min-free-gib", type=int, default=0,
+                       help="Pausa antes do próximo lote se houver menos GiB livres.")
     p_run.add_argument("--manter-ambientes", action="store_true", help="Não remove repo/venv ao fim de cada lote.")
     sub.add_parser("consolidar", parents=[common])
     sub.add_parser("status", parents=[common])
+    sub.add_parser("verificar-isolamento", parents=[common])
     return parser
 
 
@@ -1793,7 +2175,13 @@ FALLBACK_DEFAULTS: dict[str, Any] = {
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    cfg = build_parser().parse_args(argv)
+    parser = build_parser()
+    cfg = parser.parse_args(argv)
+    if cfg.comando == "rodar":
+        if cfg.lote < 1 or (cfg.max_projects_this_run is not None and cfg.max_projects_this_run < 1):
+            parser.error("--lote e --max-projects-this-run devem ser positivos.")
+        if cfg.min_free_gib < 0:
+            parser.error("--min-free-gib não pode ser negativo.")
     cfg.workspace = cfg.workspace.resolve()
     cfg.workspace.mkdir(parents=True, exist_ok=True)
     for name, default in FALLBACK_DEFAULTS.items():
@@ -1803,17 +2191,44 @@ def main(argv: Optional[list[str]] = None) -> int:
         log.warning("Rodando como root: NÃO recomendado (código de terceiros será executado).")
     logging.getLogger().addHandler(logging.FileHandler(cfg.workspace / "orquestrador.log", encoding="utf-8"))
 
+    if bool(cfg.phase1_audit) != bool(cfg.phase1_archive):
+        raise SystemExit("Use --phase1-audit e --phase1-archive juntos.")
+    if (cfg.workspace / "phase1_link.json").exists() and not cfg.phase1_audit and cfg.comando in {"iniciar", "preparar", "medir", "rodar"}:
+        raise SystemExit("Workspace vinculado à Fase 1: informe --phase1-audit e --phase1-archive.")
+
     if cfg.comando == "status":
         print_status(load_projects(cfg), cfg)
         return 0
+    if cfg.comando == "verificar-isolamento":
+        if cfg.isolation_launcher is None:
+            raise SystemExit("Informe --isolation-launcher.")
+        print(json.dumps(preflight_isolation(cfg), indent=2))
+        return 0
+
+    executing = cfg.comando in {"preparar", "medir", "rodar"}
+    isolation_path = cfg.workspace / "energy_isolation.json"
+    if executing and (cfg.phase1_audit or isolation_path.exists()) and cfg.isolation_launcher is None:
+        raise SystemExit("Informe --isolation-launcher para executar neste workspace.")
 
     projects = load_projects(cfg)
+    if cfg.phase1_audit:
+        configure_phase1_link(cfg, projects)
     if cfg.comando == "iniciar":
         prepare_tools(cfg)
         return 0
     if cfg.comando == "consolidar":
         consolidate(projects, cfg)
         return 0
+
+    if executing and cfg.isolation_launcher is not None:
+        settings = preflight_isolation(cfg)
+        if isolation_path.exists():
+            if json.loads(isolation_path.read_text(encoding="utf-8")) != settings:
+                raise SystemExit("Configuração de isolamento alterada. Use um workspace novo.")
+        else:
+            if any(state.get("baseline") or state.get("reps") for state in (p.load() for p in projects)):
+                raise SystemExit("Workspace contém execuções anteriores sem isolamento verificado. Use um workspace novo.")
+            write_json_atomic(isolation_path, settings)
 
     prepare_tools(cfg)
     overrides = load_overrides(cfg)

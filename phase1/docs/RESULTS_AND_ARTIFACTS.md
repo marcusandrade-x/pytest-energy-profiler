@@ -1,5 +1,10 @@
 # Resultados e artefatos do piloto
 
+> Registro histórico de uma inspeção de 14/11/2026. Os caminhos e contagens
+> abaixo não descrevem a situação das campanhas concluídas posteriormente.
+> Para o estado atual e a política de armazenamento, consulte
+> [fluxo e organização da pesquisa](../../docs/RESEARCH_WORKFLOW.md).
+
 ## Onde o executor grava os JSONs
 
 O padrão do launcher é `/var/tmp/phase1-artifacts-<UID>`. Nesta máquina, com o

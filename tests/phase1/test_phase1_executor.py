@@ -71,9 +71,13 @@ class Phase1ExecutorTests(unittest.TestCase):
             "PHASE1_STATIC_INVENTORY",
             "PHASE1_PRIOR_DEPENDENCY_MAP",
             "PHASE1_CIRCUIT_BREAKER_K",
+            "PHASE1_COMMAND_TIMEOUT_SECONDS",
         ):
             self.assertIn(name, wrapper)
             self.assertIn(name, helper)
+        self.assertIn('RuntimeMaxSec=${runtime_max_seconds}s', helper)
+        self.assertIn('TimeoutStopSec=5s', helper)
+        self.assertIn('KillMode=control-group', helper)
 
 
 if __name__ == "__main__":
